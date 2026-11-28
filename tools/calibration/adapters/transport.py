@@ -88,6 +88,7 @@ class _AsciiProtocolTransportMixin:
             sonar_dist_cm=float(parts[1]),
             ir_left=(parts[2] == "1"),
             ir_right=(parts[3] == "1"),
+            who_am_i=int(parts[4], 16) if len(parts) > 4 else None,
         )
 
     def spin_motors(self, pwmL: int, pwmR: int, duration_ms: int) -> MotorPulses:
@@ -171,6 +172,7 @@ class MockRobotSerial(_AsciiProtocolTransportMixin):
     def __init__(self) -> None:
         self.is_open: bool = True
         self.mpu_ok: bool = True
+        self.who_am_i: int = 0x68
         self.sonar_dist: float = 25.0
         self.ir_left: bool = False
         self.ir_right: bool = False
@@ -184,7 +186,12 @@ class MockRobotSerial(_AsciiProtocolTransportMixin):
         self.mock_u4_distances: List[float] = [10.2, 20.1, 39.8]
 
     def set_mpu_ok(self, ok: bool) -> None:
+        """A failing MPU answers like an unwired bus (WHO_AM_I 0x00) unless set_who_am_i overrides it."""
         self.mpu_ok = bool(ok)
+        self.who_am_i = 0x68 if self.mpu_ok else 0x00
+
+    def set_who_am_i(self, value: int) -> None:
+        self.who_am_i = int(value) & 0xFF
 
     def set_sonar_dist(self, dist: float) -> None:
         self.sonar_dist = float(dist)
@@ -227,7 +234,7 @@ class MockRobotSerial(_AsciiProtocolTransportMixin):
             mpu = 1 if self.mpu_ok else 0
             irl = 1 if self.ir_left else 0
             irr = 1 if self.ir_right else 0
-            return f"!DIAG:RES:{mpu}:{self.sonar_dist:.2f}:{irl}:{irr}\n".encode("ascii")
+            return f"!DIAG:RES:{mpu}:{self.sonar_dist:.2f}:{irl}:{irr}:{self.who_am_i:02X}\n".encode("ascii")
         elif cmd.startswith("!DIAG:MOTOR:"):
             return f"!PULSES:{self.pulses_left}:{self.pulses_right}\n".encode("ascii")
         elif cmd.startswith("!DIAG:BEEP"):

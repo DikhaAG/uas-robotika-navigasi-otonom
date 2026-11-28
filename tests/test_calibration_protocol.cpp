@@ -83,13 +83,19 @@ int main() {
 
     handled = CalibrationService::executeCommand("!DIAG:ALL", response, sizeof(response));
     assert(handled);
-    assert(strcmp(response, "!DIAG:RES:1:25.40:0:1") == 0);
+    assert(strcmp(response, "!DIAG:RES:1:25.40:0:1:68") == 0);
 
-    // If MPU6050 whoAmI != 0x68
+    // No I2C answer: the raw WHO_AM_I tells the host it is wiring, not the chip
     Gyroscope::setMockWhoAmI(0x00);
     handled = CalibrationService::executeCommand("!DIAG:ALL", response, sizeof(response));
     assert(handled);
-    assert(strcmp(response, "!DIAG:RES:0:25.40:0:1") == 0);
+    assert(strcmp(response, "!DIAG:RES:0:25.40:0:1:00") == 0);
+
+    // A register-compatible clone passes and still reports its own WHO_AM_I
+    Gyroscope::setMockWhoAmI(0x70);
+    handled = CalibrationService::executeCommand("!DIAG:ALL", response, sizeof(response));
+    assert(handled);
+    assert(strcmp(response, "!DIAG:RES:1:25.40:0:1:70") == 0);
     Gyroscope::setMockWhoAmI(0x68); // restore
 
     // Motor Spin Test: !DIAG:MOTOR:<pwmL>:<pwmR>:<duration_ms>

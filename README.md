@@ -193,12 +193,12 @@ Pastikan seluruh kebutuhan perangkat lunak dan perangkat keras berikut telah sia
 
 ##### Panduan Pemilihan & Pemahaman Modul MPU6050 (GY-521)
 Agar tidak salah memilih modul saat membeli maupun saat merangkai:
-- **Gunakan modul `GY-521` berchip `MPU-6050`:** Pastikan varian yang dibeli benar-benar **MPU6050** (umumnya PCB biru dengan 8 pin: `VCC`, `GND`, `SCL`, `SDA`, `XDA`, `XCL`, `AD0`, `INT`, serta regulator `3.3V` onboard sehingga aman disuplai `5V`). **Jangan** memilih varian **MPU6500** atau **MPU9250**, karena nilai identitas register `WHO_AM_I`-nya berbeda sehingga akan gagal pada verifikasi `U0.1`. *(Catatan: beberapa penjual menulis kata "analog" pada judul produk karena mengacu pada fitur 16-bit ADC internal chip—pastikan jalur komunikasinya adalah **I2C / IIC**.)*
+- **Gunakan modul `GY-521` berchip `MPU-6050`:** Pastikan varian yang dibeli benar-benar **MPU6050** (umumnya PCB biru dengan 8 pin: `VCC`, `GND`, `SCL`, `SDA`, `XDA`, `XCL`, `AD0`, `INT`, serta regulator `3.3V` onboard sehingga aman disuplai `5V`). Banyak modul GY-521 murah ternyata berisi chip **MPU6500/MPU9250** atau klon; chip ini **tetap diterima** karena register gyro yang dipakai firmware sama (lihat daftar `WHO_AM_I` di bawah). *(Catatan: beberapa penjual menulis kata "analog" pada judul produk karena mengacu pada fitur 16-bit ADC internal chip—pastikan jalur komunikasinya adalah **I2C / IIC**.)*
 - **Pin header wajib tersolder:** Banyak modul GY-521 dijual dengan pin header terpisah. Pin header **harus disolder rapat** ke PCB (jangan hanya diselipkan), karena getaran motor akan membuat jalur I2C putus-putus saat robot berjalan.
 - **Arti alamat `0x68` (I2C & `WHO_AM_I`):**
   - **`0x68`** adalah **alamat I2C** standar MPU6050 (dalam heksadesimal) agar Arduino/ESP32 tahu perangkat mana yang dipanggil pada bus `SDA`/`SCL` ([`Config.h`](firmware/RobotNavigasiOtonom/Config.h)).
   - Alamat ini diatur oleh pin **`AD0`**: jika `AD0` **dibiarkan kosong atau disambung ke `GND`**, alamatnya tetap **`0x68`**; jika `AD0` disambung ke `VCC`, alamatnya berubah menjadi `0x69` sehingga tidak terbaca oleh firmware.
-  - Selain sebagai alamat bus, chip MPU6050 yang sehat juga mengembalikan nilai **`0x68`** saat firmware membaca register identitas **`WHO_AM_I` (`0x75`)** pada [`Gyroscope.cpp`](firmware/RobotNavigasiOtonom/Gyroscope.cpp).
+  - Selain sebagai alamat bus, chip MPU6050 yang sehat juga mengembalikan nilai **`0x68`** saat firmware membaca register identitas **`WHO_AM_I` (`0x75`)** pada [`Gyroscope.cpp`](firmware/RobotNavigasiOtonom/Gyroscope.cpp). Chip kompatibel juga lulus: `0x70` (MPU6500), `0x71` (MPU9250), `0x73` (MPU9255), serta klon `0x72`/`0x98`. Nilai yang terbaca selalu ditampilkan wizard di U0.1: **`0x00`/`0xFF` berarti tidak ada jawaban I2C** (kabel/daya), nilai lain berarti chip menjawab tetapi tidak dikenal.
 - **Pemasangan fisik:** Tempel modul **datar dan sejajar** dengan sasis robot (tidak miring, tidak berdiri) agar gyroscope sumbu-Z mengukur sudut belok (*yaw*) secara akurat. Chip boleh menghadap **atas atau bawah**, dan panah sumbu X boleh mengarah ke mana saja (firmware hanya memakai sumbu Z); pilih orientasinya di wizard (**U0.1** atau menu **[8] Atur Orientasi MPU6050**): chip menghadap **atas** $\rightarrow$ `gyroSign = +1`, menghadap **bawah** (terbalik) $\rightarrow$ `gyroSign = -1`, tersimpan di EEPROM tanpa upload ulang.
 
 #### 3. Catu Daya & Komponen Proteksi Derau
@@ -236,7 +236,7 @@ make check
 
 Perintah `make check` otomatis menjalankan 3 tahap:
 1. **`make lint`**: Memeriksa tidak ada `delay()` yang memblokir di algoritma firmware, validasi sintaks Python, dan pengecekan standar tipe Python.
-2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **62 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
+2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **71 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
 3. **`make run_simulation`**: Mengompilasi simulator native C++ (`tools/sim_navigation`), menjalankan skenario navigasi standar, dan merender `tools/trajectory_plot.svg`.
 
 Jika di akhir terminal muncul pesan:
@@ -448,7 +448,7 @@ Seluruh wizard (U0–U4), Serial Monitor, pemilihan ruangan, dan telemetri dapat
    - **U0.2 Sonar HC-SR04:** Memastikan pantulan jarak valid (`2.0–400.0 cm`) tanpa timeout.
    - **U0.3 Sensor IR FC-51:** Dekatkan tangan ke sensor kiri dan kanan lalu konfirmasi ke wizard apakah LED modul FC-51 menyala saat dihalangi.
    - **U0.4 Buzzer & LED:** Konfirmasi buzzer berbunyi dan LED berkedip singkat.
-   - **U0.5 Motor & Encoder:** Robot memutar roda kiri lalu kanan dan menghitung pulsa encoder. Wizard akan bertanya: *"Apakah RODA KIRI/KANAN berputar MAJU?"*. Jika salah satu roda ternyata berputar mundur karena kabel motor terbalik, jawab **`n`** — wizard akan otomatis menyimpan flag *Software Polarity Inversion* ke EEPROM tanpa Anda harus membongkar kabel!
+   - **U0.5 Motor & Encoder:** Angkat robot agar roda menggantung. Robot memutar roda kiri (400 ms), lalu wizard **langsung** bertanya apa yang terlihat: **`1` MAJU**, **`2` MUNDUR**, atau **`3` tidak berputar** (diam/hanya berdengung); lalu hal yang sama untuk roda kanan. Roda yang dijawab **MUNDUR** otomatis dikoreksi lewat flag *Software Polarity Inversion* di EEPROM tanpa membongkar kabel. Roda yang **tidak berputar** tidak diubah polaritasnya dan memberi petunjuk daya/driver (baterai, `OUT1–OUT4`, `ENA`/`ENB`). Roda yang berputar tetapi encoder-nya mencatat kurang dari 5 pulsa dinyatakan gagal dengan petunjuk encoder (`FC-03`, `D2`/`D3`).
    - *Aturan Keamanan:* Jika ada sub-tes U0 yang gagal, wizard akan **mengunci** pengujian gerak (`U1–U4`) dan menampilkan petunjuk pin kabel mana yang perlu diperiksa.
 
 2. **Stage U1 — Kalibrasi Encoder & Diameter Roda (Target: 100 cm):**
@@ -549,7 +549,7 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | :--- | :--- | :--- |
 | `1` / `2` / `3` / `4` | *(tanpa balasan frame)* | Memilih target ruangan tujuan (`Room 1`–`Room 4`) |
 | `!PING` | `!PONG` | Mengecek koneksi serial aktif |
-| `!DIAG:ALL` | `!DIAG:RES:<mpu>:<sonar>:<irL>:<irR>` | Membaca status MPU6050 (`1`/`0`), jarak sonar (cm), & IR kiri/kanan |
+| `!DIAG:ALL` | `!DIAG:RES:<mpu>:<sonar>:<irL>:<irR>:<whoAmI>` | Membaca status MPU6050 (`1`/`0`), jarak sonar (cm), IR kiri/kanan, & nilai mentah `WHO_AM_I` (hex, mis. `68`; `00` = tidak ada jawaban I2C) |
 | `!DIAG:MOTOR:<pwmL>:<pwmR>:<ms>` | `!PULSES:<pL>:<pR>` | Memutar motor selama `<ms>` milidetik & mengembalikan jumlah pulsa |
 | `!DIAG:BEEP:<ms>` | `!OK` | Membunyikan buzzer selama `<ms>` milidetik |
 | `!STEP:U1` | `!U1:DONE:<pL>:<pR>:<distCm>` | Eksekusi uji translasi lurus 100 cm |
@@ -581,6 +581,7 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 - **`make check` gagal di `clang++: command not found` atau `make: command not found`:**
   Install *Xcode Command Line Tools* (macOS) atau paket `clang` + `make` (Linux/WSL) seperti pada bagian [Instalasi Prasyarat Software](#cara-instalasi-prasyarat-software).
 - **Stage U0.1 MPU6050 gagal (`WHO_AM_I` error) atau Arduino tiba-tiba restart saat motor berjalan:**
+  0. Lihat nilai `WHO_AM_I` yang dicetak wizard. `0x00`/`0xFF` = tidak ada jawaban I2C → lanjut ke langkah 1–3. Nilai lain = chip menjawab tetapi tidak dikenali firmware → laporkan nilainya (bukan masalah kabel).
   1. Periksa kabel I2C (`SDA` ke `A4`, `SCL` ke `A5` pada Arduino Uno; `GPIO 21/22` pada ESP32), pastikan pin header GY-521 tersolder rapat, dan pastikan pin `AD0` **tidak** terhubung ke `VCC` (biarkan kosong atau ke `GND` agar alamat tetap `0x68`).
   2. Pastikan daya motor `VCC2` dipisah dari rail 5V logika dan **Star Ground** terpasang benar.
   3. Pastikan kapasitor decoupling ($220\,\mu\text{F}$ pada `VCC2` dan $100\text{ nF}$ pada `VCC1` & motor) sudah terpasang, dan baterai tidak lemah (2S $< 6.8\text{ V}$, 3S $< 10.2\text{ V}$).

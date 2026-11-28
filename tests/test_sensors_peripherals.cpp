@@ -21,6 +21,18 @@ void test_gyroscope() {
     Gyroscope::setMockWhoAmI(0x00);
     assert(Gyroscope::isConnected() == false);
     assert(Gyroscope::getWhoAmI() == 0x00);
+
+    // A floating/unpowered I2C bus reads 0xFF
+    Gyroscope::setMockWhoAmI(0xFF);
+    assert(Gyroscope::isConnected() == false);
+
+    // Register-compatible chips sold on GY-521 boards (MPU6500/9250/9255 and
+    // common clones) answer a different WHO_AM_I but share the gyro registers
+    const uint8_t compatibleIds[] = {0x70, 0x71, 0x72, 0x73, 0x98};
+    for (uint8_t id : compatibleIds) {
+        Gyroscope::setMockWhoAmI(id);
+        assert(Gyroscope::isConnected() == true);
+    }
     Gyroscope::setMockWhoAmI(0x68); // restore
 
     // Rate reading

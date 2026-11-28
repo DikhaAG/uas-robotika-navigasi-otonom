@@ -83,7 +83,16 @@ uint8_t Gyroscope::getWhoAmI() {
 }
 
 bool Gyroscope::isConnected() {
-    return (getWhoAmI() == 0x68);
+    // GY-521 boards often carry a register-compatible chip instead of a real
+    // MPU6050: MPU6500 (0x70), MPU9250 (0x71), MPU9255 (0x73) or clones that
+    // answer 0x72/0x98. All share PWR_MGMT_1, GYRO_CONFIG and GYRO_ZOUT, which
+    // is all this firmware uses. 0x00/0xFF mean the I2C bus got no answer.
+    switch (getWhoAmI()) {
+        case 0x68: case 0x70: case 0x71: case 0x72: case 0x73: case 0x98:
+            return true;
+        default:
+            return false;
+    }
 }
 
 void Gyroscope::resetCalibration() {

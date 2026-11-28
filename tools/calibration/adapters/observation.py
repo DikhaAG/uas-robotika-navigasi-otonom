@@ -8,7 +8,9 @@ try:
 except ImportError:
     from typing_extensions import Protocol
 
-from tools.calibration.models import MpuMounting
+from tools.calibration.models import MpuMounting, WheelMotion
+
+_WHEEL_MOTION_CHOICES: Tuple[str, ...] = (WheelMotion.FORWARD, WheelMotion.BACKWARD, WheelMotion.STILL)
 
 
 class ObservationAdapter(Protocol):
@@ -16,7 +18,7 @@ class ObservationAdapter(Protocol):
     def verify_ir_sensors(self, initial_left: bool, initial_right: bool) -> bool: ...
     def ask_mpu_mounting(self) -> Optional[MpuMounting]: ...
     def verify_indicators(self) -> bool: ...
-    def verify_motor_directions(self) -> Tuple[bool, bool]: ...
+    def observe_wheel(self, side: str) -> str: ...
     def measure_u1_distance(self, firmware_dist_cm: float, iteration: int) -> float: ...
     def pause_for_u1_retry(self, iteration: int) -> None: ...
     def pause_for_u2_bias_sampling(self) -> None: ...
@@ -65,21 +67,16 @@ class ConsoleObservationAdapter:
             return None
         return MpuMounting(facing, x_axis)
 
-    def verify_motor_directions(self) -> Tuple[bool, bool]:
+    def observe_wheel(self, side: str) -> str:
+        """Asked right after one wheel's spin, while the operator still remembers it."""
         if not self.interactive:
-            return True, True
-        left_forward = True
-        right_forward = True
+            return WheelMotion.FORWARD
+        print(f"  RODA {side} baru saja diputar. Apa yang terlihat?")
+        print("    [1] Berputar MAJU  [2] Berputar MUNDUR  [3] Tidak berputar (diam/hanya berdengung)")
         try:
-            ans_l = input("  Apakah RODA KIRI berputar MAJU? (y/n) [default y]: ").strip().lower()
-            if ans_l == "n":
-                left_forward = False
-            ans_r = input("  Apakah RODA KANAN berputar MAJU? (y/n) [default y]: ").strip().lower()
-            if ans_r == "n":
-                right_forward = False
-        except EOFError:
-            pass
-        return left_forward, right_forward
+            return _pick(input("  Pilih [1-3] (default 1): "), _WHEEL_MOTION_CHOICES)
+        except (EOFError, KeyboardInterrupt):
+            return WheelMotion.FORWARD
 
     def measure_u1_distance(self, firmware_dist_cm: float, iteration: int) -> float:
         if not self.interactive:
@@ -149,6 +146,12 @@ def _pick(answer: str, choices: Tuple[str, ...]) -> str:
     return choices[0]
 
 
+def _motions_from_directions(directions: Tuple[bool, bool]) -> Tuple[str, str]:
+    """Legacy (left_forward, right_forward) scripts: a wheel that is not forward spun backward."""
+    left, right = (WheelMotion.FORWARD if forward else WheelMotion.BACKWARD for forward in directions)
+    return left, right
+
+
 def _split_sequence_or_single(
     val: Optional[Union[float, List[float]]]
 ) -> Tuple[Optional[List[float]], Optional[float]]:
@@ -174,7 +177,7 @@ class ScriptedObservationAdapter:
         self.u2_sequence, self.u2_single = _split_sequence_or_single(u2_actual_angle)
         self.u3_sequence, self.u3_single = _split_sequence_or_single(u3_lateral_dev)
         self.u2_direction_ok: bool = bool(u2_direction_ok)
-        self.motor_directions: Tuple[bool, bool] = motor_directions
+        self.wheel_motions: Tuple[str, str] = _motions_from_directions(motor_directions)
         self.ir_verified: bool = bool(ir_verified)
         self.indicators_verified: bool = bool(indicators_verified)
         self.mpu_mounting: Optional[MpuMounting] = mpu_mounting
@@ -189,7 +192,10 @@ class ScriptedObservationAdapter:
         self.u3_sequence, self.u3_single = _split_sequence_or_single(val)
 
     def set_motor_directions(self, left_forward: bool, right_forward: bool) -> None:
-        self.motor_directions = (bool(left_forward), bool(right_forward))
+        self.wheel_motions = _motions_from_directions((left_forward, right_forward))
+
+    def set_wheel_motions(self, left: str, right: str) -> None:
+        self.wheel_motions = (left, right)
 
     def set_mpu_mounting(self, mounting: Optional[MpuMounting]) -> None:
         self.mpu_mounting = mounting
@@ -203,8 +209,8 @@ class ScriptedObservationAdapter:
     def verify_indicators(self) -> bool:
         return self.indicators_verified
 
-    def verify_motor_directions(self) -> Tuple[bool, bool]:
-        return self.motor_directions
+    def observe_wheel(self, side: str) -> str:
+        return self.wheel_motions[0] if side == "KIRI" else self.wheel_motions[1]
 
     def measure_u1_distance(self, firmware_dist_cm: float, iteration: int) -> float:
         if self.u1_sequence and len(self.u1_sequence) > 0:

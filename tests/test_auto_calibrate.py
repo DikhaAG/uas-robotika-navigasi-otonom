@@ -15,6 +15,7 @@ import sys
 import time
 import unittest
 from typing import Dict, List, Optional
+from unittest import mock
 
 # Add repo root to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -43,6 +44,8 @@ from tools.auto_calibrate import (
     show_interactive_menu,
 )
 from tools.calibration.adapters.transport import response_timeout_s
+from tools.calibration.adapters.observation import ConsoleObservationAdapter
+from tools.calibration.models import MotorPulses, U0SubtestReport, WheelMotion
 
 
 class FakeArduinoSerial:
@@ -691,6 +694,105 @@ class TestDeepCalibrationEngine(unittest.TestCase):
         self.assertIsNone(parse_obstacle_args(None))
         self.assertEqual(parse_obstacle_args(["none"]), [])
         self.assertEqual(parse_obstacle_args(["110,0,20,20", "80,0,20,20"]), [(110.0, 0.0, 20.0, 20.0), (80.0, 0.0, 20.0, 20.0)])
+
+
+class TestU0WheelObservation(unittest.TestCase):
+    """U0.5 must tell 'wheel did not spin' apart from 'wheel spun backward'."""
+
+    def setUp(self) -> None:
+        self.mock_serial = MockRobotSerial()
+        self.transport = RobotSerialClient(port=None, baud=115200, serial_backend=self.mock_serial)
+        self.observation = ScriptedObservationAdapter()
+        self.engine = CalibrationEngine(transport=self.transport, observation=self.observation,
+                                        reporter=NullReporter())
+
+    def _motor_report(self) -> "U0SubtestReport":
+        report = self.engine.run_preflight()
+        return next(st for st in report.subtests if st.name.startswith("U0.5"))
+
+    def test_still_wheel_keeps_polarity_and_points_at_power(self) -> None:
+        self.observation.set_wheel_motions(WheelMotion.STILL, WheelMotion.FORWARD)
+        st = self._motor_report()
+        self.assertFalse(st.passed)
+        prof = self.transport.read_profile()
+        self.assertEqual((prof.invert_motor_kiri, prof.invert_motor_kanan), (1, 1))
+        self.assertTrue(any("baterai" in h.lower() for h in st.pin_hints))
+
+    def test_reversed_wheels_are_inverted(self) -> None:
+        self.observation.set_wheel_motions(WheelMotion.BACKWARD, WheelMotion.BACKWARD)
+        report = self.engine.run_preflight()
+        self.assertTrue(report.polarity_inversion_applied)
+        prof = self.transport.read_profile()
+        self.assertEqual((prof.invert_motor_kiri, prof.invert_motor_kanan), (-1, -1))
+
+    def test_too_few_pulses_fail_with_encoder_hint(self) -> None:
+        # Seen on the real robot: wheels visibly turned for 400 ms, encoders counted 1 slot
+        self.mock_serial.set_motor_pulses(1, 1)
+        st = self._motor_report()
+        self.assertFalse(st.passed)
+        self.assertTrue(any("encoder" in h.lower() for h in st.pin_hints))
+
+    def test_each_wheel_is_asked_right_after_its_own_spin(self) -> None:
+        events: List[str] = []
+        real_spin = self.transport.spin_motors
+
+        def recording_spin(pwm_l: int, pwm_r: int, duration_ms: int) -> "MotorPulses":
+            events.append("spin_kiri" if pwm_l else "spin_kanan")
+            return real_spin(pwm_l, pwm_r, duration_ms)
+
+        def recording_observe(side: str) -> str:
+            events.append(f"tanya_{side.lower()}")
+            return WheelMotion.FORWARD
+
+        self.transport.spin_motors = recording_spin  # type: ignore[method-assign]
+        self.observation.observe_wheel = recording_observe  # type: ignore[method-assign]
+        self.engine.run_preflight()
+        self.assertEqual(events, ["spin_kiri", "tanya_kiri", "spin_kanan", "tanya_kanan"])
+
+    def test_console_answers_map_to_wheel_motion(self) -> None:
+        console = ConsoleObservationAdapter(interactive=True)
+        for answer, expected in (("", WheelMotion.FORWARD), ("1", WheelMotion.FORWARD),
+                                 ("2", WheelMotion.BACKWARD), ("3", WheelMotion.STILL)):
+            with mock.patch("builtins.input", return_value=answer), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(console.observe_wheel("KIRI"), expected)
+
+
+class TestU0MpuWhoAmI(unittest.TestCase):
+    """The raw WHO_AM_I separates a dead I2C bus from an unsupported chip."""
+
+    def setUp(self) -> None:
+        self.mock_serial = MockRobotSerial()
+        self.transport = RobotSerialClient(port=None, baud=115200, serial_backend=self.mock_serial)
+        self.engine = CalibrationEngine(transport=self.transport, observation=ScriptedObservationAdapter(),
+                                        reporter=NullReporter())
+
+    def _mpu_report(self) -> "U0SubtestReport":
+        report = self.engine.run_preflight()
+        return next(st for st in report.subtests if st.name.startswith("U0.1"))
+
+    def test_probe_parses_raw_who_am_i(self) -> None:
+        backend = FakeArduinoSerial({"!DIAG:ALL": [b"!DIAG:RES:1:25.40:0:1:70\r\n"]})
+        client = RobotSerialClient(port=None, baud=115200, serial_backend=backend)
+        self.assertEqual(client.probe_diagnostics().who_am_i, 0x70)
+
+    def test_probe_from_older_firmware_has_no_who_am_i(self) -> None:
+        backend = FakeArduinoSerial({"!DIAG:ALL": [b"!DIAG:RES:1:25.40:0:1\r\n"]})
+        client = RobotSerialClient(port=None, baud=115200, serial_backend=backend)
+        self.assertIsNone(client.probe_diagnostics().who_am_i)
+
+    def test_silent_bus_reports_value_and_wiring_hint(self) -> None:
+        self.mock_serial.set_mpu_ok(False)
+        st = self._mpu_report()
+        self.assertFalse(st.passed)
+        self.assertIn("0x00", st.details)
+        self.assertTrue(any("A4" in h and "A5" in h for h in st.pin_hints))
+
+    def test_unknown_chip_reports_its_id(self) -> None:
+        self.mock_serial.set_mpu_ok(False)
+        self.mock_serial.set_who_am_i(0x12)
+        st = self._mpu_report()
+        self.assertFalse(st.passed)
+        self.assertIn("0x12", st.details)
 
 
 if __name__ == "__main__":

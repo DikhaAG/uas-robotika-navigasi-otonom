@@ -19,6 +19,7 @@ from tools.calibration.models import (
     U3Result,
     U4Result,
     U4SubResult,
+    WheelMotion,
 )
 from tools.calibration.formulas import (
     calculate_motor_trim_correction,
@@ -31,6 +32,26 @@ from tools.calibration.formulas import (
 from tools.calibration.adapters.observation import ObservationAdapter
 from tools.calibration.adapters.reporter import NullReporter, ReporterAdapter
 from tools.calibration.adapters.transport import TransportAdapter
+
+# U0.5 spins each wheel at PWM 140 for 400 ms: a turning TT wheel passes well over
+# a dozen of the 20 encoder slots, so a handful or fewer means the encoder misses slots.
+_U0_SPIN_PWM: int = 140
+_U0_SPIN_MS: int = 400
+_U0_MIN_PULSES: int = 5
+
+# Per wheel: (side label, L298N output pins, PWM enable pin, encoder pin)
+_WHEELS = (
+    ("KIRI", "OUT1/OUT2", "ENA (D9)", "D2 (INT0)"),
+    ("KANAN", "OUT3/OUT4", "ENB (D6)", "D3 (INT1)"),
+)
+
+
+def _describe_mpu_failure(who_am_i: Optional[int]) -> str:
+    if who_am_i is None:
+        return "WHO_AM_I gagal / I2C bus error"
+    if who_am_i in (0x00, 0xFF):
+        return f"Tidak ada jawaban I2C (WHO_AM_I=0x{who_am_i:02X})"
+    return f"Chip menjawab WHO_AM_I=0x{who_am_i:02X}, bukan MPU6050/kompatibel"
 
 
 class CalibrationEngine:
@@ -128,7 +149,7 @@ class CalibrationEngine:
                 ])
                 report.u01_mpu_passed = False
         else:
-            st_mpu = U0SubtestReport("U0.1 MPU6050", False, "WHO_AM_I gagal / I2C bus error", [
+            st_mpu = U0SubtestReport("U0.1 MPU6050", False, _describe_mpu_failure(diag.who_am_i), [
                 "Periksa kabel jumper MPU6050: VCC->5V, GND->GND.",
                 "Periksa pin I2C Arduino Uno: SDA terhubung ke Pin A4, SCL terhubung ke Pin A5.",
             ])
@@ -181,29 +202,41 @@ class CalibrationEngine:
         self.reporter.on_subtest_result(st_ind.name, st_ind.passed, st_ind.details, st_ind.pin_hints)
 
         # U0.5: Motor Driver Channels & Optical Encoders
-        pulses_l1 = self.transport.spin_motors(140, 0, 400).left
-        pulses_r2 = self.transport.spin_motors(0, 140, 400).right
+        # Each wheel is asked about right after its own spin, while the operator still remembers it.
+        pulses_l1 = self.transport.spin_motors(_U0_SPIN_PWM, 0, _U0_SPIN_MS).left
+        motion_l = self.observation.observe_wheel("KIRI")
+        pulses_r2 = self.transport.spin_motors(0, _U0_SPIN_PWM, _U0_SPIN_MS).right
+        motion_r = self.observation.observe_wheel("KANAN")
 
         motors_passed = True
         motor_hints: List[str] = []
-        if pulses_l1 <= 0:
-            motors_passed = False
-            motor_hints.append("Encoder Kiri tidak mendeteksi pulsa! Cek disk optical encoder & Pin D2 (INT0).")
-        if pulses_r2 <= 0:
-            motors_passed = False
-            motor_hints.append("Encoder Kanan tidak mendeteksi pulsa! Cek disk optical encoder & Pin D3 (INT1).")
+        for (side, outputs, enable_pin, encoder_pin), pulses, motion in zip(
+                _WHEELS, (pulses_l1, pulses_r2), (motion_l, motion_r)):
+            if motion == WheelMotion.STILL:
+                # Nothing turned, so the pulse count says nothing about the encoder.
+                motors_passed = False
+                motor_hints.append(
+                    f"Roda {side} tidak berputar: cek tegangan baterai (3S penuh ±12,6 V), "
+                    f"kabel motor ke {outputs} L298N, dan jumper/pin {enable_pin}.")
+            elif pulses < _U0_MIN_PULSES:
+                motors_passed = False
+                motor_hints.append(
+                    f"Encoder {side} hanya {pulses} pulsa padahal roda berputar: cek posisi piringan di "
+                    f"celah sensor FC-03, VCC/GND encoder, dan Pin {encoder_pin}.")
 
-        left_forward, right_forward = self.observation.verify_motor_directions()
-        if not left_forward or not right_forward:
+        # Only a wheel seen spinning BACKWARD gets inverted; a still wheel keeps its polarity.
+        invert_left = motion_l == WheelMotion.BACKWARD
+        invert_right = motion_r == WheelMotion.BACKWARD
+        if invert_left or invert_right:
             self.reporter.on_warning(
-                f"Deteksi motor terbalik: Kiri={'MAJU' if left_forward else 'MUNDUR'}, "
-                f"Kanan={'MAJU' if right_forward else 'MUNDUR'}. Menerapkan Software Polarity Inversion ke EEPROM..."
+                f"Deteksi motor terbalik: Kiri={motion_l}, Kanan={motion_r}. "
+                "Menerapkan Software Polarity Inversion ke EEPROM..."
             )
             try:
                 prof = self.transport.read_profile()
-                if not left_forward:
+                if invert_left:
                     prof.invert_motor_kiri = -prof.invert_motor_kiri
-                if not right_forward:
+                if invert_right:
                     prof.invert_motor_kanan = -prof.invert_motor_kanan
 
                 if self.transport.write_profile(prof):
@@ -222,7 +255,9 @@ class CalibrationEngine:
             st_mot = U0SubtestReport("U0.5 Motor & Encoder", True, f"Pulsa: L={pulses_l1}, R={pulses_r2}")
             report.u05_motors_passed = True
         else:
-            st_mot = U0SubtestReport("U0.5 Motor & Encoder", False, "Pulsa encoder 0 atau error arah", motor_hints)
+            st_mot = U0SubtestReport("U0.5 Motor & Encoder", False,
+                                     f"Pulsa: L={pulses_l1}, R={pulses_r2} (roda diam atau encoder melewatkan slot)",
+                                     motor_hints)
             report.u05_motors_passed = False
         report.add_subtest(st_mot)
         self.reporter.on_subtest_result(st_mot.name, st_mot.passed, st_mot.details, st_mot.pin_hints)

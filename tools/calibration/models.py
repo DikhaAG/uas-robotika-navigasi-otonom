@@ -18,6 +18,7 @@ class DiagnosticResult:
     sonar_dist_cm: float
     ir_left: bool
     ir_right: bool
+    who_am_i: Optional[int] = None  # raw MPU WHO_AM_I; None from firmware older than this field
 
     def __post_init__(self) -> None:
         self.mpu_ok = bool(self.mpu_ok)
@@ -28,6 +29,13 @@ class DiagnosticResult:
     def __repr__(self) -> str:
         return (f"DiagnosticResult(mpu_ok={self.mpu_ok}, sonar_dist_cm={self.sonar_dist_cm:.2f}, "
                 f"ir_left={self.ir_left}, ir_right={self.ir_right})")
+
+
+class WheelMotion:
+    """What the operator saw one wheel do during a U0.5 spin (MAJU/MUNDUR/DIAM)."""
+    FORWARD: ClassVar[str] = "MAJU"
+    BACKWARD: ClassVar[str] = "MUNDUR"
+    STILL: ClassVar[str] = "DIAM"
 
 
 @dataclass

@@ -83,6 +83,7 @@ bool CalibrationService::handlePing(char* response, size_t responseSize) {
 
 bool CalibrationService::handleDiagAll(char* response, size_t responseSize) {
     UltrasonicSonar::update();
+    uint8_t whoAmI = Gyroscope::getWhoAmI();
     uint8_t mpuOk = Gyroscope::isConnected() ? 1 : 0;
     float dist = UltrasonicSonar::getDistance();
     uint8_t irL = WallDetector::isWallLeft() ? 1 : 0;
@@ -90,8 +91,9 @@ bool CalibrationService::handleDiagAll(char* response, size_t responseSize) {
 
     if (response != NULL && responseSize > 0) {
         char distText[FloatText::BUFFER_SIZE];
-        snprintf(response, responseSize, "!DIAG:RES:%u:%s:%u:%u",
-                 mpuOk, FloatText::format(distText, sizeof(distText), dist, 2), irL, irR);
+        // Trailing raw WHO_AM_I (hex) lets the host tell wiring faults (00/FF) from chip variants
+        snprintf(response, responseSize, "!DIAG:RES:%u:%s:%u:%u:%02X",
+                 mpuOk, FloatText::format(distText, sizeof(distText), dist, 2), irL, irR, whoAmI);
     }
     return true;
 }
