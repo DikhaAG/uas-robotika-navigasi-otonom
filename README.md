@@ -441,6 +441,44 @@ Seluruh wizard (U0–U4), Serial Monitor, pemilihan ruangan, dan telemetri dapat
 
 > **Satu port, satu program.** Serial Monitor Arduino IDE, `serial_console.py`, dan wizard tidak bisa memakai port yang sama bersamaan; konsol dan wizard mengunci port secara eksklusif dan menampilkan cara membebaskannya bila port sedang dipakai. Hindari `python3 -m serial.tools.miniterm` bawaan pyserial: ketikan tidak ditampilkan, `Ctrl+C` ikut terkirim ke robot, dan tombol keluarnya (`Ctrl+]`) sering tidak berfungsi di keyboard Mac sehingga program tampak *freeze* sambil tetap memegang port.
 
+#### Opsi: Uji & Kalibrasi Lewat HP Android (Tanpa Laptop)
+Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sekali per pairing** sehingga harus di-*unpair*/di-*pair* ulang sebelum setiap program), gunakan HP Android: Bluetooth Classic SPP didukung langsung, tanpa port `/dev/cu.*` maupun pair ulang. Wizard Python tidak berjalan di HP, jadi perintah protokol (tabel di [§6](#6-referensi-protokol-serial-ascii)) dikirim manual dan koreksinya dihitung dengan rumus di bawah. **iPhone tidak bisa** (iOS tidak mendukung SPP).
+
+1. **Pasang aplikasi** *Serial Bluetooth Terminal* (Kai Morich) dari Play Store.
+2. **Nyalakan robot dengan urutan yang benar:** kabel `TXD`/`RXD` HC-05 **dilepas** → sakelar ON → tunggu LED HC-05 berkedip cepat → baru pasang `TXD` → `D0` dan `RXD` ← `D1` (lihat [Pemecahan Masalah](#7-pemecahan-masalah-troubleshooting): HC-05 tidak mau menyala bila jalur sinyal sudah terpasang saat sakelar ON).
+3. **Pair sekali** di *Pengaturan → Bluetooth* HP: pilih `HC-05`, PIN `1234` (beberapa modul `0000`). HC-05 hanya menerima satu koneksi, jadi putuskan laptop/HP lain.
+4. **Sambungkan di aplikasi:** menu ☰ → *Devices* → tab *Bluetooth Classic* → ketuk `HC-05` hingga muncul `Connected` (LED HC-05 berubah menjadi kedip ganda pelan).
+5. **Pengaturan:** *Settings → Send → Newline* biarkan `CR+LF` (firmware menerima `\r` maupun `\n`). Simpan perintah yang sering dipakai di tombol makro **M1, M2, …** (tekan lama untuk mengisi).
+6. **Simpan bukti:** menu ⋮ → *Save*/*Share* untuk menyimpan log sesi (untuk laporan atau dianalisis ulang).
+
+**Uji U0 (angkat robot agar roda menggantung):**
+
+| Kirim | Balasan yang diharapkan | Cara membaca |
+|---|---|---|
+| `!PING` | `!PONG` | Tautan hidup |
+| `!DIAG:ALL` | `!DIAG:RES:1:<cm>:<irL>:<irR>:<whoAmI>` | `1` = MPU OK; `whoAmI` `00`/`FF` = tidak ada jawaban I2C (kabel/daya); sonar harus 2–400 cm; halangi FC-51 dan kirim ulang untuk melihat `irL`/`irR` berubah |
+| `!DIAG:BEEP:200` | `!OK` | Buzzer berbunyi & LED D13 menyala 0,2 detik **sebelum** `!OK` |
+| `!DIAG:MOTOR:140:0:400` | `!PULSES:<pL>:0` | Roda **kiri** berputar 0,4 detik; catat arahnya; `pL` minimal ±5 pulsa |
+| `!DIAG:MOTOR:0:140:400` | `!PULSES:0:<pR>` | Sama untuk roda **kanan** |
+
+**Mengubah parameter EEPROM (`!CALIB:WRITE` menimpa ketujuh nilai sekaligus):**
+1. Kirim `!CALIB:READ` → `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>`.
+2. Salin ketujuh nilai itu dan **ubah hanya yang perlu**, lalu kirim `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` → `!OK`. Kirim `!CALIB:READ` lagi untuk memastikan tersimpan.
+   - Roda berputar **mundur** pada `!DIAG:MOTOR` → balik tanda `invL`/`invR`-nya (`1` ↔ `-1`). Roda yang **tidak berputar** jangan diubah — itu masalah daya/driver.
+   - Chip MPU6050 menghadap **atas** → `gyroSign` `1`; menghadap **bawah** → `-1`.
+   - Contoh: robot membalas `!CALIB:DATA:65.00:1.000:1.000:0.000:1:1:1`, kedua roda berputar mundur, dan chip MPU menghadap bawah → kirim `!CALIB:WRITE:65.00:1.000:1.000:0.000:-1:-1:-1`.
+
+**Kalibrasi U1–U4 manual (robot di lantai, arena kosong):**
+
+| Kirim | Balasan | Ukur & hitung |
+|---|---|---|
+| `!STEP:U1` | `!U1:DONE:<pL>:<pR>:<distCm>` | Ukur jarak tempuh nyata `D_nyata` dengan meteran. **Diameter baru** = `diam × D_nyata / distCm`. **Trim:** jika `pL > pR` → `tL_baru = tL × pR / pL`; jika `pR > pL` → `tR_baru = tR × pL / pR` (batasi 0,75–1,25). Tulis lewat `!CALIB:WRITE`, ulangi sampai `|D_nyata − 100| ≤ 3 cm` dan selisih pulsa ≤ 3 % |
+| `!STEP:U2:90` | `!U2:DONE:<thetaDeg>` | Ukur sudut putar nyata (harus berlawanan jarum jam/ke kiri); lulus bila galat ≤ 5°. Jika robot berputar terus atau ke arah salah, cek `gyroSign` |
+| `!STEP:U3` | `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Ukur simpangan lateral robot setelah 150 cm; lulus bila ≤ 5 cm |
+| `!STEP:U4` | `!U4:DONE:<distCm>` | Taruh kotak pada 10/20/40 cm di depan sonar, kirim tiap kali, bandingkan dengan jarak meteran |
+
+**Menjalankan robot:** kirim `1`–`4` untuk memilih ruangan, lalu tempelkan jumper `D12` ke `GND` (START). Telemetri yang tampil dapat disimpan lewat ⋮ → *Save* lalu disalin ke laptop untuk `tools/plot_trajectory.py`.
+
 #### Penjelasan Setiap Tahap di Dalam Wizard
 
 1. **Stage U0 — Pre-Flight Hardware Diagnostics (*Hard-Gate*):**
