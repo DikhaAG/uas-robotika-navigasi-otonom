@@ -67,6 +67,15 @@ int main() {
     NavigationFSM::update();
     assert(NavigationFSM::getState() == STATE_TIBA);
     assert(Motors::getDirectionLeft() == 0 && Motors::getDirectionRight() == 0);
+
+    // TIBA plays exactly 3 beeps (100 ms on / 100 ms off) and then stays silent
+    uint32_t startsBefore = Hal::getMockBuzzerStartCount();
+    for (int i = 0; i < 80; ++i) {   // 800 ms in 10 ms steps
+        NavigationFSM::update();
+        Hal::advanceTimeMs(10);
+    }
+    assert(Hal::getMockBuzzerStartCount() - startsBefore == 3);
+    assert(!Hal::isMockBuzzerOn());
     std::cout << "  ✓ Test 6: Final room arrival -> STATE_TIBA verified." << std::endl;
 
     // Test 7: Failsafe 1 - Global Timeout (> 90s)
@@ -80,6 +89,14 @@ int main() {
     NavigationFSM::update();
     assert(NavigationFSM::getState() == STATE_GAGAL);
     assert(NavigationFSM::getLastFailsafe() == FAILSAFE_TIMEOUT);
+
+    // GAGAL sounds the buzzer through Hal::setBuzzer (a tone, so a passive
+    // buzzer is audible) for 2 s, then silences it
+    NavigationFSM::update();
+    assert(Hal::isMockBuzzerOn());
+    Hal::advanceTimeMs(2100);
+    NavigationFSM::update();
+    assert(!Hal::isMockBuzzerOn());
     std::cout << "  ✓ Test 7: Failsafe 1 (Global Timeout > 90s) triggered STATE_GAGAL." << std::endl;
 
     // Test 8: Failsafe 2 - Stall Detection (active PWM with 0 pulses for >= 1s)

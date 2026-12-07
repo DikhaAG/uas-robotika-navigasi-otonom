@@ -85,6 +85,13 @@
 // same value to tools/auto_calibrate.py with --baud.
 #define SERIAL_BAUD 9600UL
 
+// Buzzer type. A PASSIVE piezo (open bottom, PCB visible) only clicks on a DC
+// HIGH, so it is driven with a tone() square wave; an ACTIVE buzzer (sealed,
+// beeps on plain 5V) also sounds on the tone, or set 0 to drive it HIGH/LOW.
+// Quick check: !DIAG:BEEP:2000 gives only a click at start/end -> passive.
+#define BUZZER_PASIF   1
+#define BUZZER_FREQ_HZ 2000U
+
 // ==========================================
 // 3. Physical Chassis Geometry & Constants
 // ==========================================

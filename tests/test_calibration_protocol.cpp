@@ -104,10 +104,13 @@ int main() {
     assert(handled);
     assert(strncmp(response, "!PULSES:", 8) == 0);
 
-    // Indicator / Buzzer Test: !DIAG:BEEP:100
+    // Indicator / Buzzer Test: !DIAG:BEEP:100 starts one tone and leaves the buzzer silent
+    uint32_t beepStarts = Hal::getMockBuzzerStartCount();
     handled = CalibrationService::executeCommand("!DIAG:BEEP:100", response, sizeof(response));
     assert(handled);
     assert(strcmp(response, "!OK") == 0);
+    assert(Hal::getMockBuzzerStartCount() - beepStarts == 1);
+    assert(!Hal::isMockBuzzerOn());
     std::cout << "  ✓ Test 3: Diagnostic Queries (!DIAG:ALL, !DIAG:MOTOR, !DIAG:BEEP) passed." << std::endl;
 
     // ----------------------------------------------------

@@ -188,7 +188,7 @@ Pastikan seluruh kebutuhan perangkat lunak dan perangkat keras berikut telah sia
 - **1x Sensor Ultrasonik HC-SR04** (pendeteksi rintangan depan)
 - **2x Sensor IR Proximity FC-51** (sensor dinding koridor kiri & kanan, *active-LOW*)
 - **1x Push Button Tactile** (tombol `START`) — atau cukup satu kabel jumper dari `D12` yang disentuhkan ke GND
-- **1x Buzzer Aktif 5V** (indikator suara tiba & failsafe)
+- **1x Buzzer 5V**, aktif atau pasif (indikator suara tiba & failsafe). Buzzer **pasif** (bagian bawah terbuka, PCB terlihat) hanya berbunyi "klik" bila diberi DC, sehingga firmware membunyikannya dengan nada `BUZZER_FREQ_HZ` (2 kHz) lewat `tone()` saat `BUZZER_PASIF 1` di [`Config.h`](firmware/RobotNavigasiOtonom/Config.h) (default); buzzer aktif juga berbunyi dengan nada ini, atau set `BUZZER_PASIF 0` untuk sinyal HIGH/LOW biasa.
 - **1x Modul Bluetooth HC-05** *(opsional; berbagi `Serial` UART0 di pin `D0`/`D1` dengan USB, pada `SERIAL_BAUD` = `9600` baud bawaan pabrik HC-05 — lihat catatan HC-05 di Langkah 3)*
 
 ##### Panduan Pemilihan & Pemahaman Modul MPU6050 (GY-521)
@@ -322,7 +322,7 @@ Agar Arduino tidak mengalami *brownout* (restart sendiri) dan sensor MPU6050 tid
 | **A1 (D15)** | HC-SR04 `Echo` | — | Echo Ultrasonik | Input pulsa gema (timeout 25 ms) |
 | **A4 (SDA)** | MPU6050 `SDA` | — | I2C Data | Alamat perangkat `0x68` |
 | **A5 (SCL)** | MPU6050 `SCL` | — | I2C Clock | Clock I2C |
-| **A2 (D16)** | Buzzer Aktif (`+`) | — | Indikator Audio | Beep tiba & failsafe |
+| **A2 (D16)** | Buzzer (`+`) | — | Indikator Audio | Beep tiba & failsafe (nada 2 kHz `tone()`, cocok untuk buzzer pasif maupun aktif) |
 | **D12** | Push Button `START` | — | Tombol Mulai | Hubungkan ke GND (`INPUT_PULLUP`) |
 | **D13** | Built-in LED | — | Indikator State | Kedip lambat (`IDLE`), solid (`MAJU`/`TIBA`), kedip cepat (`GAGAL`) |
 | **A3 (D17)** | FC-51 Kiri (`OUT`) | — | Sensor Dinding Kiri | *Active-LOW* |
@@ -457,7 +457,7 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 |---|---|---|
 | `!PING` | `!PONG` | Tautan hidup |
 | `!DIAG:ALL` | `!DIAG:RES:1:<cm>:<irL>:<irR>:<whoAmI>` | `1` = MPU OK; `whoAmI` `00`/`FF` = tidak ada jawaban I2C (kabel/daya); sonar harus 2–400 cm; halangi FC-51 dan kirim ulang untuk melihat `irL`/`irR` berubah |
-| `!DIAG:BEEP:200` | `!OK` | Buzzer berbunyi & LED D13 menyala 0,2 detik **sebelum** `!OK` |
+| `!DIAG:BEEP:200` | `!OK` | Buzzer berbunyi & LED D13 menyala 0,2 detik **sebelum** `!OK`. Hanya terdengar "klik" (cek dengan `!DIAG:BEEP:2000`) = buzzer pasif dengan firmware lama/`BUZZER_PASIF 0` → upload firmware dengan `BUZZER_PASIF 1` |
 | `!DIAG:MOTOR:140:0:400` | `!PULSES:<pL>:0` | Roda **kiri** berputar 0,4 detik; catat arahnya; `pL` minimal ±5 pulsa |
 | `!DIAG:MOTOR:0:140:400` | `!PULSES:0:<pR>` | Sama untuk roda **kanan** |
 

@@ -25,6 +25,10 @@ public:
     static void digitalWrite(uint8_t pin, uint8_t val);
     static uint8_t digitalRead(uint8_t pin);
     static void setPwm(uint8_t pin, uint8_t val);
+    // Buzzer on PIN_BUZZER: a BUZZER_FREQ_HZ tone when BUZZER_PASIF (a passive
+    // piezo only clicks on DC), plain HIGH/LOW for an active buzzer. Repeated
+    // calls with the same state are no-ops, so it can be called every loop.
+    static void setBuzzer(bool on);
 
     static uint32_t millis();
     static uint32_t micros();
@@ -53,6 +57,8 @@ public:
     // Mock inspection methods for desktop TDD
     static uint8_t getPin(uint8_t pin);
     static uint8_t getPwm(uint8_t pin);
+    static bool isMockBuzzerOn();
+    static uint32_t getMockBuzzerStartCount();  // off -> on transitions since resetMock()
     static void setMockPin(uint8_t pin, uint8_t val);
     static void setMockTimeMs(uint32_t ms);
     static void setMockTimeUs(uint32_t us);

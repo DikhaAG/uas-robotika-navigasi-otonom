@@ -123,6 +123,7 @@ Panduan perakitan kabel langkah-demi-langkah untuk **Robot Navigasi Otonom (Ardu
 2. **Buzzer Aktif 5V:**
    - Kaki `+` (positif / kabel merah) $\rightarrow$ Pin **`A2`** Arduino Uno
    - Kaki `-` (negatif / kabel hitam) $\rightarrow$ **Star Ground Hub**
+   - Buzzer **pasif** (bagian bawah terbuka) juga boleh: firmware membunyikannya dengan nada 2 kHz (`BUZZER_PASIF 1` di `Config.h`). Diberi DC saja, buzzer pasif hanya berbunyi "klik".
 3. **LED Indikator State:** Sudah tersedia langsung di papan Arduino Uno (LED `L` bawaan pada pin **`D13`**), tidak perlu kabel tambahan.
 
 ---

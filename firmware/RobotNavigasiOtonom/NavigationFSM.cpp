@@ -53,7 +53,7 @@ void NavigationFSM::init() {
     Hal::pinMode(PIN_LED, OUTPUT);
     Hal::pinMode(PIN_BUZZER, OUTPUT);
     Hal::digitalWrite(PIN_LED, LOW);
-    Hal::digitalWrite(PIN_BUZZER, LOW);
+    Hal::setBuzzer(false);
 
     currentState = STATE_IDLE;
     targetRoom = 1;
@@ -210,9 +210,9 @@ void NavigationFSM::handleArrivalSignaling() {
     uint32_t elapsed = Hal::millis() - stateEnterTimeMs;
     if (elapsed < 600UL) {
         uint32_t cycle = elapsed % 200UL;
-        Hal::digitalWrite(PIN_BUZZER, (cycle < 100UL) ? HIGH : LOW);
+        Hal::setBuzzer(cycle < 100UL);
     } else {
-        Hal::digitalWrite(PIN_BUZZER, LOW);
+        Hal::setBuzzer(false);
     }
 }
 
@@ -221,7 +221,7 @@ void NavigationFSM::handleFailsafeSignaling() {
     uint32_t elapsed = Hal::millis() - stateEnterTimeMs;
 
     // Continuous buzzer for 2.0 seconds
-    Hal::digitalWrite(PIN_BUZZER, (elapsed < 2000UL) ? HIGH : LOW);
+    Hal::setBuzzer(elapsed < 2000UL);
 
     // Rapid LED blink (100 ms on / 100 ms off)
     uint32_t blinkCycle = elapsed % 200UL;
@@ -242,7 +242,7 @@ void NavigationFSM::update() {
         case STATE_IDLE: {
             Motors::stopMotors();
             Hal::digitalWrite(PIN_LED, (now % 1000UL < 500UL) ? HIGH : LOW);
-            Hal::digitalWrite(PIN_BUZZER, LOW);
+            Hal::setBuzzer(false);
 
             // Handle room selection ('1'-'4') and ASCII calibration protocol frames ('!...')
             CalibrationService::update();

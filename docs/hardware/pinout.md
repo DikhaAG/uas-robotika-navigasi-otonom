@@ -18,7 +18,7 @@ Dokumentasi pemetaan pin mikrokontroler untuk robot navigasi otonom (Praktikum R
 | **A1 (D15)** | HC-SR04 Echo | Echo Ultrasonik | Input Digital | Pulsa durasi pantulan gelombang (timeout 25 ms $\approx 400\text{ cm}$) |
 | **A4 (SDA)** | MPU6050 SDA | I2C Data | Bidireksional (I2C) | Komunikasi I2C IMU (Alamat register 0x68) |
 | **A5 (SCL)** | MPU6050 SCL | I2C Clock | Output (I2C) | Clock I2C 100 kHz/400 kHz |
-| **A2 (D16)** | Buzzer Aktif (+) | Sinyal Audio | Output Digital | Sinyal beeper tiba (3x beep) dan failsafe (2 detik kontinu) |
+| **A2 (D16)** | Buzzer (+), aktif atau pasif | Sinyal Audio | Output `tone()` 2 kHz | Sinyal beeper tiba (3x beep) dan failsafe (2 detik kontinu); `BUZZER_PASIF` di `Config.h` |
 | **D12** | Push Button START | Tombol Mulai Navigasi | Input (`INPUT_PULLUP`) | Dihubungkan ke GND saat ditekan, memulai kalibrasi & navigasi |
 | **D13** | Built-in LED | Indikator State | Output Digital | Kedip lambat (IDLE), solid (Navigasi/TIBA), kedip cepat (GAGAL) |
 | **A3 (D17)** | FC-51 Kiri (OUT) | Sensor Dinding Kiri | Input Digital | Deteksi batas dinding koridor sisi kiri (Active LOW) |

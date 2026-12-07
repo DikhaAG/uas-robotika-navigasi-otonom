@@ -36,6 +36,25 @@ void Hal::setPwm(uint8_t pin, uint8_t val) {
 #endif
 }
 
+void Hal::setBuzzer(bool on) {
+    static bool buzzerOn = false;
+    if (on == buzzerOn) {
+        return;  // restarting tone() every loop would make it stutter
+    }
+    buzzerOn = on;
+#if BUZZER_PASIF
+    // Uno: tone() uses Timer2 (PWM on D3/D11), which are inputs here; motor PWM is on D9/D6
+    if (on) {
+        ::tone(PIN_BUZZER, BUZZER_FREQ_HZ);
+    } else {
+        ::noTone(PIN_BUZZER);
+        ::digitalWrite(PIN_BUZZER, LOW);
+    }
+#else
+    ::digitalWrite(PIN_BUZZER, on ? HIGH : LOW);
+#endif
+}
+
 uint32_t Hal::millis() {
     return ::millis();
 }
@@ -116,6 +135,8 @@ char Hal::serialRead() {
 static uint8_t mock_pins[64] = {0};
 static uint8_t mock_pwm[64]  = {0};
 static uint8_t mock_eeprom[1024] = {0};
+static bool mock_buzzer_on = false;
+static uint32_t mock_buzzer_starts = 0;
 static uint32_t mock_time_ms = 0;
 static uint32_t mock_time_us = 0;
 static bool mock_interrupts_enabled = true;
@@ -156,6 +177,22 @@ uint8_t Hal::digitalRead(uint8_t pin) {
         return mock_pins[pin];
     }
     return 0;
+}
+
+void Hal::setBuzzer(bool on) {
+    if (on && !mock_buzzer_on) {
+        ++mock_buzzer_starts;
+    }
+    mock_buzzer_on = on;
+    mock_pins[PIN_BUZZER] = on ? HIGH : LOW;
+}
+
+bool Hal::isMockBuzzerOn() {
+    return mock_buzzer_on;
+}
+
+uint32_t Hal::getMockBuzzerStartCount() {
+    return mock_buzzer_starts;
 }
 
 void Hal::setPwm(uint8_t pin, uint8_t val) {
@@ -289,6 +326,8 @@ void Hal::resetMock() {
     }
     mock_time_ms = 0;
     mock_time_us = 0;
+    mock_buzzer_on = false;
+    mock_buzzer_starts = 0;
     mock_interrupts_enabled = true;
     mock_serial_rx_head = 0;
     mock_serial_rx_tail = 0;

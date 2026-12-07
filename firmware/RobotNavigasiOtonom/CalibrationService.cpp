@@ -141,17 +141,17 @@ bool CalibrationService::handleDiagBeep(const char* args, char* response, size_t
     if (args != NULL && args[0] == ':') {
         sscanf(args + 1, "%lu", &dur);
     }
-    Hal::digitalWrite(PIN_BUZZER, HIGH);
+    Hal::setBuzzer(true);
     Hal::digitalWrite(PIN_LED, HIGH);
 #ifdef ARDUINO
     uint32_t tStart = Hal::millis();
     while (Hal::millis() - tStart < dur) {
-        // Active buzzer
+        // Busy-wait while the buzzer sounds (tone() keeps running in hardware)
     }
 #else
     Hal::advanceTimeMs(dur);
 #endif
-    Hal::digitalWrite(PIN_BUZZER, LOW);
+    Hal::setBuzzer(false);
     Hal::digitalWrite(PIN_LED, LOW);
     if (response != NULL && responseSize > 0) {
         snprintf(response, responseSize, "!OK");
