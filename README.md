@@ -450,34 +450,105 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 4. **Sambungkan di aplikasi:** menu ☰ → *Devices* → tab *Bluetooth Classic* → ketuk `HC-05` hingga muncul `Connected` (LED HC-05 berubah menjadi kedip ganda pelan).
 5. **Pengaturan:** *Settings → Send → Newline* biarkan `CR+LF` (firmware menerima `\r` maupun `\n`). Simpan perintah yang sering dipakai di tombol makro **M1, M2, …** (tekan lama untuk mengisi).
 6. **Simpan bukti:** menu ⋮ → *Save*/*Share* untuk menyimpan log sesi (untuk laporan atau dianalisis ulang).
+7. **Aturan mengetik perintah** (kesalahan yang paling sering terjadi):
+   - **Satu perintah per baris.** `!DIAG:ALL !DIAG:BEEP:200` dibalas `!ERR:UNKNOWN`.
+   - **Wajib diawali `!`.** Baris tanpa `!` (mis. `CALIB:WRITE:...`) **diabaikan diam-diam**: tidak ada balasan dan tidak ada yang berubah.
+   - **Tunggu balasan** sebelum mengirim perintah berikutnya, terutama perintah yang menggerakkan motor.
+   - Jika panduan memberi **tabel pilihan** perintah, kirim **satu baris saja** yang sesuai kondisi Anda, bukan semuanya.
 
-**Uji U0 (angkat robot agar roda menggantung):**
+##### A. Membaca Balasan Robot
+
+| Balasan | Arti setiap angka |
+|---|---|
+| `!PULSES:<pL>:<pR>` | `pL`/`pR` = jumlah **pulsa encoder** roda kiri/kanan (berapa kali sensor `FC-03` melihat celah piringan 20 celah) selama motor berputar. |
+| `!U1:DONE:<pL>:<pR>:<distCm>` | `pL`/`pR` = pulsa kiri/kanan selama uji; `distCm` = jarak **menurut perhitungan robot** = rata-rata pulsa × cm-per-pulsa. Robot berhenti saat `distCm` mencapai 100. |
+| `!U2:DONE:<thetaDeg>` | Sudut putar **menurut gyro** saat motor dihentikan. |
+| `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Pulsa kiri/kanan selama 150 cm dan **simpangan arah terbesar** (derajat) menurut gyro. |
+| `!U4:DONE:<distCm>` | Jarak terbaru yang dibaca sonar. |
+
+- **cm per pulsa** = π × `diam` (mm) ÷ 20 ÷ 10. Roda 65 mm → **±1,02 cm/pulsa**, jadi 100 cm ≈ 98 pulsa per roda. Contoh membaca `!U1:DONE:105:92:100.40`: roda kiri berputar lebih banyak (105 vs 92) → robot berbelok ke **kanan**.
+- **`distCm` wajar 1–2 cm di atas 100**: firmware memeriksa jarak tiap 20 ms dan roda masih berputar sedikit karena momentum setelah motor dimatikan.
+- **Pulsa "sisa putaran":** jika `!DIAG:MOTOR` dikirim kurang dari ±1 detik setelah perintah motor sebelumnya, roda sebelumnya masih berputar sehingga pulsanya ikut terhitung (mis. `!PULSES:18:22` saat hanya roda kanan yang diperintah). Itu bukan kerusakan encoder; beri jeda 2 detik antar uji.
+
+##### B. Uji U0 (Angkat Robot agar Roda Menggantung)
 
 | Kirim | Balasan yang diharapkan | Cara membaca |
 |---|---|---|
 | `!PING` | `!PONG` | Tautan hidup |
-| `!DIAG:ALL` | `!DIAG:RES:1:<cm>:<irL>:<irR>:<whoAmI>` | `1` = MPU OK; `whoAmI` `00`/`FF` = tidak ada jawaban I2C (kabel/daya); sonar harus 2–400 cm; halangi FC-51 dan kirim ulang untuk melihat `irL`/`irR` berubah |
+| `!DIAG:ALL` | `!DIAG:RES:1:<cm>:<irL>:<irR>:<whoAmI>` | `1` = MPU OK; `whoAmI` = identitas chip (`68` MPU6050, `70` MPU6500, `71`/`73` MPU9250/9255; `00`/`FF` = tidak ada jawaban I2C → kabel/daya); sonar harus 2–400 cm |
+| `!DIAG:ALL` ×3 | `irL`/`irR` | Kirim tanpa halangan, lalu dengan tangan di sisi **kiri** (`irL` harus `1`), lalu di sisi **kanan** (`irR` harus `1`) |
 | `!DIAG:BEEP:200` | `!OK` | Buzzer berbunyi & LED D13 menyala 0,2 detik **sebelum** `!OK`. Hanya terdengar "klik" (cek dengan `!DIAG:BEEP:2000`) = buzzer pasif dengan firmware lama/`BUZZER_PASIF 0` → upload firmware dengan `BUZZER_PASIF 1` |
-| `!DIAG:MOTOR:140:0:400` | `!PULSES:<pL>:0` | Roda **kiri** berputar 0,4 detik; catat arahnya; `pL` minimal ±5 pulsa |
+| `!DIAG:MOTOR:140:0:400` | `!PULSES:<pL>:0` | Roda **kiri** berputar 0,4 detik; catat **arahnya** (maju/mundur); `pL` normalnya puluhan (minimal ±5) |
 | `!DIAG:MOTOR:0:140:400` | `!PULSES:0:<pR>` | Sama untuk roda **kanan** |
+| `!DIAG:MOTOR:140:140:400` ×2 | `!PULSES:<pL>:<pR>` | **Cek baterai:** jika kiriman kedua hanya ±setengah pulsa kiriman pertama (mis. `25:20` lalu `12:10`), tegangan baterai turun saat dibebani dua motor → isi ulang sebelum U1 |
 
-**Mengubah parameter EEPROM (`!CALIB:WRITE` menimpa ketujuh nilai sekaligus):**
+##### C. Mengubah Parameter EEPROM (`!CALIB:WRITE` Menimpa Ketujuh Nilai Sekaligus)
 1. Kirim `!CALIB:READ` → `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>`.
-2. Salin ketujuh nilai itu dan **ubah hanya yang perlu**, lalu kirim `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` → `!OK`. Kirim `!CALIB:READ` lagi untuk memastikan tersimpan.
-   - Roda berputar **mundur** pada `!DIAG:MOTOR` → balik tanda `invL`/`invR`-nya (`1` ↔ `-1`). Roda yang **tidak berputar** jangan diubah — itu masalah daya/driver.
-   - Chip MPU6050 menghadap **atas** → `gyroSign` `1`; menghadap **bawah** → `-1`.
+2. Salin ketujuh nilai itu dan **ubah hanya yang perlu**, lalu kirim `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` → `!OK` (nilai langsung dipakai tanpa restart). Kirim `!CALIB:READ` lagi untuk memastikan tersimpan.
+   - **Arah motor:** roda berputar **mundur** pada `!DIAG:MOTOR` → balik tanda `invL`/`invR`-nya (`1` ↔ `-1`). Roda yang **tidak berputar** jangan diubah, karena itu masalah daya/driver.
+   - **Orientasi MPU:** chip menghadap **atas** → `gyroSign` `1`; menghadap **bawah** → `-1`.
+   - **Rentang yang diterima firmware** (di luar ini dibalas `!ERR:INVALID`): `diam` 30–150 mm, `tL`/`tR` 0,70–1,30, `invL`/`invR`/`gyroSign` `1` atau `-1`. Wizard Python membatasi trim lebih ketat (0,75–1,25); ikuti batas wizard.
    - Contoh: robot membalas `!CALIB:DATA:65.00:1.000:1.000:0.000:1:1:1`, kedua roda berputar mundur, dan chip MPU menghadap bawah → kirim `!CALIB:WRITE:65.00:1.000:1.000:0.000:-1:-1:-1`.
 
-**Kalibrasi U1–U4 manual (robot di lantai, arena kosong):**
+##### D. U1: Diameter Roda & Keseimbangan Motor (Robot di Lantai, Maju 100 cm)
+1. **Syarat:** U0 lulus, arah kedua roda sudah **maju**, dan baterai penuh (cek baris terakhir tabel U0). Siapkan lantai kosong ±2 m, meteran, dan selotip.
+2. **Jika robot berbelok terlalu tajam untuk diukur**, pasang trim awal dari rasio pulsa U0 (satu roda per uji): roda yang pulsanya lebih banyak dikalikan `pulsa_lambat ÷ pulsa_cepat`. Contoh: `!PULSES:27:0` dan `!PULSES:0:22` → kiri lebih cepat → `tL = 22 ÷ 27 ≈ 0,815`.
+3. **Tandai titik awal:** tempel selotip di lantai **tepat di bawah as roda** (titik tengah roda), lalu kirim `!STEP:U1`.
+4. **Ukur `D_nyata`:** jarak **garis lurus** dari selotip ke as roda yang sama setelah robot berhenti.
+5. **Hitung koreksi** (gunakan rata-rata beberapa run; buang pencilan yang jelas aneh, mis. `141:73` saat roda tersangkut):
+   - **Diameter baru** = `diam × D_nyata ÷ distCm`.
+   - **Trim:** jika `pL > pR` (robot belok ke kanan) → `tL_baru = tL × pR ÷ pL`; jika `pR > pL` (belok ke kiri) → `tR_baru = tR × pL ÷ pR`.
+6. Tulis lewat `!CALIB:WRITE`, ulangi `!STEP:U1` dari selotip awal sampai **lulus:** `|D_nyata − 100| ≤ 3 cm` **dan** selisih pulsa `|pL − pR| ÷ max(pL, pR) ≤ 3 %`.
 
-| Kirim | Balasan | Ukur & hitung |
+> **Arah koreksi diameter sering terbalik:** robot yang berjalan **terlalu jauh** butuh diameter **lebih besar**, bukan lebih kecil. Diameter kecil membuat robot mengira tiap pulsa menempuh jarak pendek, sehingga ia butuh lebih banyak pulsa dan berjalan makin jauh.
+>
+> **Diameter hasil kalibrasi boleh jauh dari ukuran fisik roda.** Nilai ini adalah *diameter efektif* yang juga menampung celah encoder yang tidak terhitung. Yang penting jumlah pulsa **konsisten** antar run.
+
+**Contoh nyata (robot 3S + L298N proyek ini, Desember 2026):**
+
+| Langkah | Kirim / balasan | Keterangan |
 |---|---|---|
-| `!STEP:U1` | `!U1:DONE:<pL>:<pR>:<distCm>` | Ukur jarak tempuh nyata `D_nyata` dengan meteran. **Diameter baru** = `diam × D_nyata / distCm`. **Trim:** jika `pL > pR` → `tL_baru = tL × pR / pL`; jika `pR > pL` → `tR_baru = tR × pL / pR` (batasi 0,75–1,25). Tulis lewat `!CALIB:WRITE`, ulangi sampai `|D_nyata − 100| ≤ 3 cm` dan selisih pulsa ≤ 3 % |
-| `!STEP:U2:90` | `!U2:DONE:<thetaDeg>` | Ukur sudut putar nyata (harus berlawanan jarum jam/ke kiri); lulus bila galat ≤ 5°. Jika robot berputar terus atau ke arah salah, cek `gyroSign` |
-| `!STEP:U3` | `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Ukur simpangan lateral robot setelah 150 cm; lulus bila ≤ 5 cm |
-| `!STEP:U4` | `!U4:DONE:<distCm>` | Taruh kotak pada 10/20/40 cm di depan sonar, kirim tiap kali, bandingkan dengan jarak meteran |
+| U0 | `!PULSES:27:0`, `!PULSES:0:22` | Roda kiri ±20 % lebih cepat |
+| Trim awal | `!CALIB:WRITE:…:0.815:1.000:…` | `22 ÷ 27 ≈ 0,815` |
+| U1 (diam 60 mm, tidak sengaja diperkecil dari 65) | `!U1:DONE:105:108:100.37` | Belok sedikit ke kiri; `D_nyata` ±130 cm |
+| Koreksi | `!CALIB:WRITE:77.70:0.815:0.972:0.000:-1:1:-1` | `60 × 130 ÷ 100,37 ≈ 77,7 mm`; rata-rata run `pL` 105,75 / `pR` 108,75 → `tR = 105,75 ÷ 108,75 ≈ 0,972` |
+| U1 ulang | `!U1:DONE:84:83:101.91` | Selisih 1,2 % ✅, `D_nyata` ±100 cm ✅ → **U1 lulus** |
 
-**Menjalankan robot:** kirim `1`–`4` untuk memilih ruangan, lalu tempelkan jumper `D12` ke `GND` (START). Telemetri yang tampil dapat disimpan lewat ⋮ → *Save* lalu disalin ke laptop untuk `tools/plot_trajectory.py`.
+##### E. U2: Putar di Tempat 90° (Uji Gyro)
+1. **Garis acuan siku-siku:** tempel selotip **A** lurus di depan robot searah hadapnya, dan selotip **B** tegak lurus A ke arah **kiri** robot (pakai sudut buku/kertas A4 sebagai penggaris siku).
+2. Biarkan robot **diam 2 detik** (jangan disentuh), lalu kirim `!STEP:U2:90`. Robot harus berputar ke **kiri** (berlawanan jarum jam) dan berhenti sendiri (paling lama 5 detik).
+3. **Ukur galat sudut tanpa busur:** ukur seberapa jauh ujung depan robot melenceng dari garis B pada jarak ±30 cm dari pusat putar.
+
+| Melenceng (pada 30 cm) | 1 cm | 1,5 cm | 2 cm | **2,6 cm** | 4 cm | 5 cm | 10 cm | 30 cm |
+|---|---|---|---|---|---|---|---|---|
+| Galat sudut | 1,9° | 2,9° | 3,8° | **5,0°** | 7,6° | 9,5° | 18,4° | 45° |
+
+4. **Lulus** bila galat ≤ 5°. `thetaDeg` di balasan wajar bernilai 82–98: firmware menghentikan motor begitu sudut masuk ±8° dari target (`TOL_ORIENTASI_DEG`).
+
+**Jika U2 gagal:**
+- **Robot berputar terus atau ke kanan** → tanda gyro salah: balik `gyroSign` lewat `!CALIB:WRITE`.
+- **Robot kebablasan** (berputar lebih dari 90°) → bedakan dua penyebab dengan dua target terpisah (posisikan ulang dan diamkan 2 detik sebelum masing-masing): `!STEP:U2:45` lalu `!STEP:U2:135`, ukur sudut nyata keduanya.
+
+| Hasil | Penyebab | Akibat & perbaikan |
+|---|---|---|
+| Kelebihan **tetap** (mis. selalu ±45°: 45 → ±90, 135 → ±180) | **Momentum:** motor diputar dengan PWM tetap (`PWM_TURN` 140) tanpa melambat; setelah motor dimatikan robot masih berputar dan putaran itu tidak tercatat di U2 | Navigasi tetap bisa berjalan karena gyro terus membaca dan FSM berbelok balik. Perbaikan tuntas (melambat menjelang target/turunkan `PWM_TURN`) **butuh upload firmware** |
+| Kelebihan **sebanding** target (mis. ±56 %: 45 → ±70, 135 → ±210) | **Gyro membaca terlalu kecil**, mis. putaran lebih cepat dari batas ukur ±250°/detik (`GYRO_SCALE_250DPS`) | Semua sudut navigasi ikut salah. **Butuh upload firmware** (rentang gyro lebih besar atau putaran lebih lambat) |
+
+> Lewat `!CALIB:WRITE` hanya diameter, trim, bias gyro, arah motor, dan `gyroSign` yang dapat diubah. Kecepatan putar, perlambatan menjelang target, dan rentang ukur gyro ada di firmware (`Config.h`/`MotionController.cpp`). *Status robot proyek ini (Desember 2026): target 90° menghasilkan ±135° (`!U2:DONE:86.35`); diagnosis 45°/135° sedang berjalan.*
+
+##### F. U3: Jalan Lurus 150 cm Berpandu Gyro
+1. Tempel selotip lurus sepanjang ±170 cm dari as roda searah hadap robot (garis acuan), lalu kirim `!STEP:U3`.
+2. Setelah robot berhenti, ukur **jarak tegak lurus** as roda dari garis acuan.
+3. **Lulus** bila ≤ 5 cm. `maxErrDeg` besar (> 10°) berarti robot sempat melenceng jauh sebelum dikoreksi gyro; jika robot **selalu** melenceng ke sisi yang sama, perhalus trim U1 sebesar 1–2 % dan ulangi. U3 bergantung pada gyro, jadi selesaikan U2 dahulu.
+
+##### G. U4: Akurasi Sonar
+1. Letakkan kotak/buku tegak di depan sonar pada jarak **10 cm** (diukur dari muka sensor `HC-SR04`), kirim `!STEP:U4`, catat `distCm`.
+2. Ulangi untuk **20 cm** dan **40 cm**.
+3. **Lulus** bila tiap selisih ≤ 1,0 cm. Selisih besar atau tidak stabil: pastikan permukaan kotak tegak lurus sensor dan tidak ada kabel di depan sonar.
+
+##### H. Menjalankan Robot
+Kirim `1`–`4` untuk memilih ruangan, lalu tempelkan jumper `D12` ke `GND` (START). **Jangan sentuh robot 2 detik pertama** (`STATE_KALIBRASI` mengukur bias gyro). Telemetri yang tampil dapat disimpan lewat ⋮ → *Save* lalu disalin ke laptop untuk `tools/plot_trajectory.py`.
+
 
 #### Penjelasan Setiap Tahap di Dalam Wizard
 
