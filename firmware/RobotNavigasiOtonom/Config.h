@@ -116,6 +116,13 @@
 // Gyroscope configuration
 #define MPU6050_I2C_ADDR     0x68
 #define GYRO_SCALE_250DPS    131.0f  // LSB / (deg/s)
+// The +/-250 deg/s range clips at +/-32767 LSB; a raw reading this close to the
+// rail (~244 deg/s) is counted as saturated, i.e. the robot turned faster than
+// the gyro can measure and the integrated heading under-reads.
+#define GYRO_RAW_SATURASI    32000
+// After !STEP:U2 stops the motors the robot still coasts; keep integrating the
+// gyro this long so the reply also shows the heading once the robot is still.
+#define U2_SETTLE_MS         700UL
 // Yaw sign by mounting: +1 = GY-521 flat, chip facing UP; -1 = flat, chip facing DOWN.
 // Only the default for an uncalibrated EEPROM: the wizard (U0.1 / menu) stores the
 // actual mounting in the calibration profile, which overrides this at boot.

@@ -204,6 +204,7 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
         FloatText::parseFloatField(cursor, '\0', targetAngle);  // keeps 90 deg if unparseable
     }
     Odometry::resetPose(0.0f, 0.0f, 0.0f);
+    Gyroscope::resetStats();
 
     uint32_t tStart = Hal::millis();
     uint32_t lastStepMs = tStart;
@@ -234,12 +235,34 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
 #endif
     }
     Motors::stopMotors();
-    float finalTheta = Odometry::getTheta();
+    float thetaStop = Odometry::getTheta();
+
+    // Keep integrating the gyro while the robot coasts to a halt, so the reply
+    // separates rotation after the stop (momentum) from a gyro that under-reads
+    uint32_t tStop = Hal::millis();
+    lastStepMs = tStop;
+    while (Hal::millis() - tStop < U2_SETTLE_MS) {
+#ifdef ARDUINO
+        uint32_t now = Hal::millis();
+        if (now - lastStepMs >= 20) {
+            lastStepMs = now;
+            (void)stepCadence(now, lastStepMs, lastMotionMs, lastPulses);
+        }
+#else
+        (void)stepCadence(0, lastStepMs, lastMotionMs, lastPulses);
+#endif
+    }
+    float thetaSettled = Odometry::getTheta();
 
     if (response != NULL && responseSize > 0) {
-        char thetaText[FloatText::BUFFER_SIZE];
-        snprintf(response, responseSize, "!U2:DONE:%s",
-                 FloatText::format(thetaText, sizeof(thetaText), finalTheta, 2));
+        char stopText[FloatText::BUFFER_SIZE];
+        char settledText[FloatText::BUFFER_SIZE];
+        char peakText[FloatText::BUFFER_SIZE];
+        snprintf(response, responseSize, "!U2:DONE:%s:%s:%s:%u",
+                 FloatText::format(stopText, sizeof(stopText), thetaStop, 2),
+                 FloatText::format(settledText, sizeof(settledText), thetaSettled, 2),
+                 FloatText::format(peakText, sizeof(peakText), Gyroscope::getPeakRateDps(), 1),
+                 (unsigned)Gyroscope::getSaturatedSamples());
     }
     return true;
 }

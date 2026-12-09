@@ -152,7 +152,9 @@ class _AsciiProtocolTransportMixin:
 
     def step_u2(self, angle: float = 90.0) -> float:
         resp = self.send_command(f"!STEP:U2:{angle:.2f}")
-        return self._parse_single_float_telemetry(resp, "!U2:DONE:", "STEP:U2")
+        # !U2:DONE:<thetaStop>[:<thetaSettled>:<peakDps>:<satSamples>]; older firmware sends thetaStop only
+        theta_stop_frame = resp.split(":", 3)[:3]
+        return self._parse_single_float_telemetry(":".join(theta_stop_frame), "!U2:DONE:", "STEP:U2")
 
     def step_u3(self) -> HeadingTelemetry:
         resp = self.send_command("!STEP:U3")
@@ -266,7 +268,8 @@ class MockRobotSerial(_AsciiProtocolTransportMixin):
             pulses_l, pulses_r, dist = self.mock_u1_data
             return f"!U1:DONE:{pulses_l}:{pulses_r}:{dist:.2f}\n".encode("ascii")
         elif cmd.startswith("!STEP:U2:"):
-            return f"!U2:DONE:{self.mock_u2_theta:.2f}\n".encode("ascii")
+            theta = self.mock_u2_theta
+            return f"!U2:DONE:{theta:.2f}:{theta:.2f}:180.0:0\n".encode("ascii")
         elif cmd == "!STEP:U3":
             pulses_l, pulses_r, err = self.mock_u3_data
             return f"!U3:DONE:{pulses_l}:{pulses_r}:{err:.2f}\n".encode("ascii")

@@ -295,6 +295,16 @@ class TestSerialProtocolClient(unittest.TestCase):
         self.assertTrue(self.client.write_profile(profile))
         self.assertEqual(self.client.read_profile().gyro_sign, -1)
 
+    def test_step_u2_reads_theta_at_stop_from_diagnostic_frame(self) -> None:
+        backend = FakeArduinoSerial({"!STEP:U2:90.00": [b"!U2:DONE:86.35:131.20:250.10:14\r\n"]})
+        client = RobotSerialClient(port=None, baud=115200, serial_backend=backend)
+        self.assertAlmostEqual(client.step_u2(90.0), 86.35, places=2)
+
+    def test_step_u2_accepts_older_single_field_frame(self) -> None:
+        backend = FakeArduinoSerial({"!STEP:U2:90.00": [b"!U2:DONE:86.35\r\n"]})
+        client = RobotSerialClient(port=None, baud=115200, serial_backend=backend)
+        self.assertAlmostEqual(client.step_u2(90.0), 86.35, places=2)
+
     def test_read_profile_from_older_firmware_defaults_gyro_sign(self) -> None:
         backend = FakeArduinoSerial({"!CALIB:READ": [b"!CALIB:DATA:65.00:1.000:1.000:0.000:1:1\r\n"]})
         client = RobotSerialClient(port=None, baud=115200, serial_backend=backend)

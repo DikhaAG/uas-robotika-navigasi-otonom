@@ -268,6 +268,28 @@ int main() {
     float theta = (float)atof(response + 9);
     assert(theta > 30.0f && theta < 60.0f);
 
+    // !U2:DONE:<thetaStop>:<thetaSettled>:<peakDps>:<satSamples>
+    // thetaSettled keeps integrating the gyro while the robot coasts after the
+    // motors stop; the digital twin has no momentum, so it equals thetaStop.
+    handled = CalibrationService::executeCommand("!STEP:U2:90.0", response, sizeof(response));
+    assert(handled);
+    assert(strncmp(response, "!U2:DONE:", 9) == 0);
+    {
+        char* p = response + 9;
+        float thetaStop = strtof(p, &p);
+        assert(*p == ':');
+        float thetaSettled = strtof(p + 1, &p);
+        assert(*p == ':');
+        float peakDps = strtof(p + 1, &p);
+        assert(*p == ':');
+        long satSamples = strtol(p + 1, &p, 10);
+        assert(*p == '\0');
+        assert(thetaStop > 82.0f && thetaStop < 98.0f);
+        assert(approxEqual(thetaSettled, thetaStop, 0.5f));
+        assert(peakDps > 0.0f && peakDps < 250.0f);
+        assert(satSamples == 0);
+    }
+
     // Malformed !CALIB:WRITE is rejected instead of half-applied
     handled = CalibrationService::executeCommand("!CALIB:WRITE:66.50:0.960:x:0.000:1:1", response, sizeof(response));
     assert(handled);

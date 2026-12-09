@@ -40,6 +40,26 @@ void test_gyroscope() {
     Gyroscope::setMockZRate(35.5f);
     assert(approxEqual(Gyroscope::readZRate(), 35.5f));
 
+    // Saturation: at the +/-250 deg/s range the chip clips at +/-32767 LSB, so a
+    // faster turn reads as ~250 deg/s. Clipped samples and the peak rate are
+    // tracked so !STEP:U2 can tell a clipped gyro from momentum overshoot.
+    const float railDps = 32767.0f / GYRO_SCALE_250DPS;
+    Gyroscope::resetStats();
+    assert(Gyroscope::getSaturatedSamples() == 0);
+    assert(approxEqual(Gyroscope::getPeakRateDps(), 0.0f));
+    Gyroscope::setMockZRate(400.0f);
+    assert(approxEqual(Gyroscope::readZRate(), railDps));
+    Gyroscope::setMockZRate(-400.0f);
+    assert(approxEqual(Gyroscope::readZRate(), -railDps));
+    Gyroscope::setMockZRate(100.0f);
+    assert(approxEqual(Gyroscope::readZRate(), 100.0f));
+    assert(Gyroscope::getSaturatedSamples() == 2);
+    assert(approxEqual(Gyroscope::getPeakRateDps(), railDps));
+    Gyroscope::resetStats();
+    assert(Gyroscope::getSaturatedSamples() == 0);
+    assert(approxEqual(Gyroscope::getPeakRateDps(), 0.0f));
+    Gyroscope::setMockZRate(0.0f);
+
     // Bias check
     assert(approxEqual(Gyroscope::getBias(), 0.0f));
     Gyroscope::resetCalibration();

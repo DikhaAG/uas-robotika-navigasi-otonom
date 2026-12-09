@@ -1,4 +1,5 @@
 #include "Gyroscope.h"
+#include <math.h>
 
 #ifdef ARDUINO
 #include <Wire.h>
@@ -8,6 +9,8 @@ float Gyroscope::gyroBiasZ = 0.0f;
 float Gyroscope::gyroCalibSumZ = 0.0f;
 uint16_t Gyroscope::gyroCalibCount = 0;
 int8_t Gyroscope::mountSign = GYRO_SIGN_DEFAULT;
+uint16_t Gyroscope::saturatedSamples = 0;
+float Gyroscope::peakRateDps = 0.0f;
 
 #ifndef ARDUINO
 float Gyroscope::mockGyroZ = 0.0f;
@@ -57,6 +60,7 @@ void Gyroscope::init() {
     gyroCalibSumZ = 0.0f;
     gyroCalibCount = 0;
     mountSign = GYRO_SIGN_DEFAULT;
+    resetStats();
 }
 
 void Gyroscope::setSign(int8_t sign) {
@@ -125,13 +129,43 @@ float Gyroscope::readZRate() {
 #ifdef ARDUINO
     int16_t rawZ = 0;
     if (readRawZ(rawZ)) {
-        float dps = ((float)rawZ / GYRO_SCALE_250DPS) - gyroBiasZ;
-        return dps * (float)mountSign;
+        return (rateFromRaw((float)rawZ) - gyroBiasZ) * (float)mountSign;
     }
     return 0.0f;
 #else
-    return mockGyroZ * (float)mountSign; // the mock models the raw chip reading
+    // The mock models the raw chip reading, including the clip at the range rail
+    return rateFromRaw(mockGyroZ * GYRO_SCALE_250DPS) * (float)mountSign;
 #endif
+}
+
+float Gyroscope::rateFromRaw(float rawLsb) {
+    // GYRO_ZOUT is a signed 16-bit register: a faster turn reads as the rail
+    if (rawLsb > 32767.0f) {
+        rawLsb = 32767.0f;
+    } else if (rawLsb < -32768.0f) {
+        rawLsb = -32768.0f;
+    }
+    if (fabsf(rawLsb) >= (float)GYRO_RAW_SATURASI && saturatedSamples < 0xFFFFu) {
+        saturatedSamples++;
+    }
+    float dps = rawLsb / GYRO_SCALE_250DPS;
+    if (fabsf(dps) > peakRateDps) {
+        peakRateDps = fabsf(dps);
+    }
+    return dps;
+}
+
+void Gyroscope::resetStats() {
+    saturatedSamples = 0;
+    peakRateDps = 0.0f;
+}
+
+uint16_t Gyroscope::getSaturatedSamples() {
+    return saturatedSamples;
+}
+
+float Gyroscope::getPeakRateDps() {
+    return peakRateDps;
 }
 
 float Gyroscope::getBias() {

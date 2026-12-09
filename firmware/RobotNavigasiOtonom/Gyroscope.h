@@ -15,6 +15,12 @@ public:
     static float readZRate(); // Angular velocity Z in deg/sec
     static float getBias();
 
+    // Turn-rate statistics since the last resetStats(): samples clipped at the
+    // +/-250 deg/s rail and the largest |rate| seen (before bias), in deg/s
+    static void resetStats();
+    static uint16_t getSaturatedSamples();
+    static float getPeakRateDps();
+
     // Mounting sign (+1 chip facing up, -1 chip facing down); anything but -1 means +1
     static void setSign(int8_t sign);
     static int8_t getSign();
@@ -33,6 +39,10 @@ private:
     static float gyroCalibSumZ;
     static uint16_t gyroCalibCount;
     static int8_t mountSign;
+    static uint16_t saturatedSamples;
+    static float peakRateDps;
+
+    static float rateFromRaw(float rawLsb);
 
 #ifndef ARDUINO
     static float mockGyroZ;

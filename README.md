@@ -236,7 +236,7 @@ make check
 
 Perintah `make check` otomatis menjalankan 3 tahap:
 1. **`make lint`**: Memeriksa tidak ada `delay()` yang memblokir di algoritma firmware, validasi sintaks Python, dan pengecekan standar tipe Python.
-2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **71 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
+2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
 3. **`make run_simulation`**: Mengompilasi simulator native C++ (`tools/sim_navigation`), menjalankan skenario navigasi standar, dan merender `tools/trajectory_plot.svg`.
 
 Jika di akhir terminal muncul pesan:
@@ -462,7 +462,7 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 |---|---|
 | `!PULSES:<pL>:<pR>` | `pL`/`pR` = jumlah **pulsa encoder** roda kiri/kanan (berapa kali sensor `FC-03` melihat celah piringan 20 celah) selama motor berputar. |
 | `!U1:DONE:<pL>:<pR>:<distCm>` | `pL`/`pR` = pulsa kiri/kanan selama uji; `distCm` = jarak **menurut perhitungan robot** = rata-rata pulsa × cm-per-pulsa. Robot berhenti saat `distCm` mencapai 100. |
-| `!U2:DONE:<thetaDeg>` | Sudut putar **menurut gyro** saat motor dihentikan. |
+| `!U2:DONE:<stop>:<diam>:<puncak>:<jenuh>` | `stop` = sudut putar **menurut gyro** saat motor dihentikan; `diam` = sudut menurut gyro **0,7 detik kemudian**, setelah robot selesai meluncur; `puncak` = laju putar terbesar yang terbaca (°/detik); `jenuh` = jumlah sampel (tiap 20 ms) yang **mentok di batas ukur gyro ±250°/detik**. Firmware lama hanya mengirim `stop`. |
 | `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Pulsa kiri/kanan selama 150 cm dan **simpangan arah terbesar** (derajat) menurut gyro. |
 | `!U4:DONE:<distCm>` | Jarak terbaru yang dibaca sonar. |
 
@@ -527,14 +527,23 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 
 **Jika U2 gagal:**
 - **Robot berputar terus atau ke kanan** → tanda gyro salah: balik `gyroSign` lewat `!CALIB:WRITE`.
-- **Robot kebablasan** (berputar lebih dari 90°) → bedakan dua penyebab dengan dua target terpisah (posisikan ulang dan diamkan 2 detik sebelum masing-masing): `!STEP:U2:45` lalu `!STEP:U2:135`, ukur sudut nyata keduanya.
+- **Robot kebablasan** (berputar lebih dari 90°) → ada dua penyebab yang mungkin, dan keduanya bisa terjadi bersamaan. Kirim `!STEP:U2:90`, ukur sudut nyata, lalu bandingkan dengan keempat angka balasan `!U2:DONE:<stop>:<diam>:<puncak>:<jenuh>`:
+
+| Pola balasan | Penyebab | Arti |
+|---|---|---|
+| `jenuh` > 0, `puncak` ±250, dan sudut nyata **jauh di atas** `diam` | **Gyro jenuh:** robot berputar lebih cepat dari batas ukur ±250°/detik, sehingga sudut yang dijumlahkan gyro terlalu kecil | Sudut nyata − `diam` = bagian yang "hilang" karena jenuh |
+| `diam` **jauh di atas** `stop`, dan sudut nyata ≈ `diam` | **Momentum:** gyro membaca benar, tetapi robot masih meluncur setelah motor dimatikan | `diam` − `stop` = besarnya luncuran |
+
+Contoh: `!U2:DONE:86.35:101.20:250.1:14` dengan sudut nyata 135° → luncuran ±15° (`101,2 − 86,35`), sisanya ±34° hilang karena 14 sampel (±0,3 detik) gyro jenuh.
+
+Dengan firmware lama (balasan hanya satu angka), bedakan kedua penyebab memakai dua target terpisah (posisikan ulang dan diamkan 2 detik sebelum masing-masing): `!STEP:U2:45` lalu `!STEP:U2:135`, ukur sudut nyata keduanya.
 
 | Hasil | Penyebab | Akibat & perbaikan |
 |---|---|---|
 | Kelebihan **tetap** (mis. selalu ±45°: 45 → ±90, 135 → ±180) | **Momentum:** motor diputar dengan PWM tetap (`PWM_TURN` 140) tanpa melambat; setelah motor dimatikan robot masih berputar dan putaran itu tidak tercatat di U2 | Navigasi tetap bisa berjalan karena gyro terus membaca dan FSM berbelok balik. Perbaikan tuntas (melambat menjelang target/turunkan `PWM_TURN`) **butuh upload firmware** |
 | Kelebihan **sebanding** target (mis. ±56 %: 45 → ±70, 135 → ±210) | **Gyro membaca terlalu kecil**, mis. putaran lebih cepat dari batas ukur ±250°/detik (`GYRO_SCALE_250DPS`) | Semua sudut navigasi ikut salah. **Butuh upload firmware** (rentang gyro lebih besar atau putaran lebih lambat) |
 
-> Lewat `!CALIB:WRITE` hanya diameter, trim, bias gyro, arah motor, dan `gyroSign` yang dapat diubah. Kecepatan putar, perlambatan menjelang target, dan rentang ukur gyro ada di firmware (`Config.h`/`MotionController.cpp`). *Status robot proyek ini (Desember 2026): target 90° menghasilkan ±135° (`!U2:DONE:86.35`); diagnosis 45°/135° sedang berjalan.*
+> Lewat `!CALIB:WRITE` hanya diameter, trim, bias gyro, arah motor, dan `gyroSign` yang dapat diubah. Kecepatan putar, perlambatan menjelang target, dan rentang ukur gyro ada di firmware (`Config.h`/`MotionController.cpp`). *Status robot proyek ini (Desember 2026): target 90° menghasilkan ±135° (`!U2:DONE:86.35`, firmware lama); diagnosis memakai balasan 4 angka sedang berjalan.*
 
 ##### F. U3: Jalan Lurus 150 cm Berpandu Gyro
 1. Tempel selotip lurus sepanjang ±170 cm dari as roda searah hadap robot (garis acuan), lalu kirim `!STEP:U3`.
@@ -662,7 +671,7 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | `!DIAG:MOTOR:<pwmL>:<pwmR>:<ms>` | `!PULSES:<pL>:<pR>` | Memutar motor selama `<ms>` milidetik & mengembalikan jumlah pulsa |
 | `!DIAG:BEEP:<ms>` | `!OK` | Membunyikan buzzer selama `<ms>` milidetik |
 | `!STEP:U1` | `!U1:DONE:<pL>:<pR>:<distCm>` | Eksekusi uji translasi lurus 100 cm |
-| `!STEP:U2:<angle>` | `!U2:DONE:<thetaDeg>` | Eksekusi rotasi *in-place* sebesar `<angle>` derajat |
+| `!STEP:U2:<angle>` | `!U2:DONE:<stop>:<diam>:<puncak>:<jenuh>` | Eksekusi rotasi *in-place* sebesar `<angle>` derajat; sudut gyro saat motor berhenti, sudut 0,7 detik kemudian (setelah meluncur), laju puncak (°/detik), & jumlah sampel gyro jenuh (±250°/detik) |
 | `!STEP:U3` | `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Eksekusi uji jalur lurus 150 cm berpandu gyro |
 | `!STEP:U4` | `!U4:DONE:<distCm>` | Mengambil pembacaan jarak sonar terbaru |
 | `!CALIB:READ` | `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | Membaca parameter kalibrasi aktif (`gyroSign` `+1` = chip MPU6050 menghadap atas, `-1` = menghadap bawah) |
