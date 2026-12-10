@@ -89,7 +89,7 @@ int main() {
         Gyroscope::init();
         Odometry::init();
         int pwmL = 0, pwmR = 0;
-        // 20 deg to go but spinning left at 300 deg/s: coast 300^2/(2*DECEL) = 45 deg overshoots -> brake (drive right)
+        // 20 deg to go but spinning left at 300 deg/s: coast 300^2/(2*DECEL) ~ 38 deg overshoots -> brake (drive right)
         setYawRate(300.0f);
         bool aligned = MotionController::rotateTowards(0.0f, 20.0f, pwmL, pwmR);
         assert(!aligned);
@@ -108,9 +108,17 @@ int main() {
         setYawRate(29.0f);
         aligned = MotionController::rotateTowards(0.0f, 1.0f, pwmL, pwmR);
         assert(aligned && pwmL == 0 && pwmR == 0);
-        // Still 10 deg short but coasting fast enough to glide into the tolerance: cut the motors now
-        setYawRate(135.0f);  // coast = 135^2/2000 ~ 9.1 deg -> ends ~0.9 deg short
+        // Still 10 deg short but coasting fast enough to glide to the target: cut the motors now
+        setYawRate(150.0f);  // coast = 150^2/(2*1170) ~ 9.6 deg -> ends ~0.4 deg short
         aligned = MotionController::rotateTowards(0.0f, 10.0f, pwmL, pwmR);
+        assert(aligned && pwmL == 0 && pwmR == 0);
+        // While turning towards the target, cut only when the coast ends within half the
+        // tolerance short of it, so the robot lands centred instead of on the short edge
+        setYawRate(120.0f);  // coast ~ 6.2 deg -> would end ~3.8 deg short: keep turning
+        aligned = MotionController::rotateTowards(0.0f, 10.0f, pwmL, pwmR);
+        assert(!aligned && pwmL < 0 && pwmR > 0);
+        setYawRate(100.0f);  // 6 deg to go, coast ~ 4.3 deg -> ends ~1.7 deg short: cut
+        aligned = MotionController::rotateTowards(0.0f, 6.0f, pwmL, pwmR);
         assert(aligned && pwmL == 0 && pwmR == 0);
         // Overshot: target now 10 deg to the right while still spinning left -> push right
         setYawRate(200.0f);

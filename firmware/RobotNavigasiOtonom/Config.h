@@ -149,12 +149,15 @@
 // motors were cut now: coast = w*|w| / (2*DECEL_BEBAS_DPS2) from the gyro rate w. The
 // turn is done once that end point lies inside TOL_ORIENTASI_DEG (motors off, it coasts
 // in); if it lies past the target the motors brake by counter-thrust at PWM_REM_LAWAN.
-// An untethered U2 coasted ~35 deg from ~300 deg/s with a free stop (~1300 deg/s^2), and
-// shorting the motors does not brake through the L298N's bipolar switches (~1.7 V drop
-// eats the back-EMF). DECEL_BEBAS_DPS2 is set a little low so the coast is over- rather
-// than under-estimated: braking early only costs a slow creep, braking late overshoots.
+// While still turning towards the target it cuts only once the coast ends within half the
+// tolerance short of it, so the robot lands centred on the heading.
+// Shorting the motors does not brake through the L298N's bipolar switches (~1.7 V drop
+// eats the back-EMF). DECEL_BEBAS_DPS2 is calibrated with Kalibrasi_U2: with 1000 the
+// robot (3S, December 2026) cut at ~57 deg and settled at ~82 deg, i.e. it coasted
+// 23.5-25.8 deg where ~28-30 were predicted -> 1000 * predicted / actual ~ 1150-1210.
+// If U2 settles short of 86 deg raise it; past 94 deg lower it.
 #define PWM_REM_LAWAN        140
-#define DECEL_BEBAS_DPS2     1000.0f
+#define DECEL_BEBAS_DPS2     1170.0f
 #define KP_HEADING           3.0f
 
 // Trimming / balancing kecepatan motor kiri dan kanan jika terdapat deviasi mekanik

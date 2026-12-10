@@ -58,6 +58,10 @@ private:
 
     static long lastPulsaKiri;
     static long lastPulsaKanan;
+    // Last commanded direction per wheel (+1/-1): with the motors off a coasting wheel
+    // keeps turning this way, and the single-channel encoders cannot tell otherwise
+    static int8_t lastDirKiri;
+    static int8_t lastDirKanan;
 };
 
 #endif // ODOMETRY_H

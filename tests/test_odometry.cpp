@@ -151,6 +151,29 @@ int main() {
     assert(std::fabs(Odometry::getYawRateDps() - (-120.0f)) < 0.05f);
     std::cout << "  ✓ Test 9: getYawRateDps() returns the last integrated gyro rate." << std::endl;
 
+    // Test 10: pulses while the motors are off belong to the wheel's last driven direction.
+    // The single-channel encoders cannot tell direction: a pivot that coasts on after the
+    // motors are cut must not read as the robot driving forward.
+    Hal::resetMock();
+    Motors::init();
+    Gyroscope::init();
+    Odometry::init();
+    Odometry::resetPose(0.0f, 0.0f, 0.0f);
+    Motors::setMotor(-120, 120);           // pivot left
+    Odometry::injectPulses(4, 4);
+    Odometry::update(0.02f);
+    Motors::stopMotors();                  // cut: the wheels coast on, left still backwards
+    Odometry::injectPulses(3, 3);
+    Odometry::update(0.02f);
+    assert(std::fabs(Odometry::getX()) < 0.01f && std::fabs(Odometry::getY()) < 0.01f);
+    // A fresh start with nothing driven yet still counts pulses as forward
+    Odometry::init();
+    Odometry::resetPose(0.0f, 0.0f, 0.0f);
+    Odometry::injectPulses(2, 2);
+    Odometry::update(0.02f);
+    assert(Odometry::getX() > 0.0f);
+    std::cout << "  ✓ Test 10: Coasting pulses keep the last driven direction (no phantom forward drift)." << std::endl;
+
     std::cout << "[TDD] ALL test_odometry passed successfully!" << std::endl;
     return 0;
 }

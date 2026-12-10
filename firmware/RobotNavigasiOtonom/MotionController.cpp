@@ -10,8 +10,13 @@ bool MotionController::rotateTowards(float currentTheta, float targetHeading, in
     float coastDeg = rate * fabsf(rate) / (2.0f * DECEL_BEBAS_DPS2);
     float endErr = err - coastDeg;
 
-    // Done when coasting from here ends inside the tolerance
-    if (fabsf(endErr) <= TOL_ORIENTASI_DEG) {
+    // Done when coasting from here ends inside the tolerance. While still turning towards
+    // the target, wait until it would end within half the tolerance short of it, so it does
+    // not settle on the short edge of the tolerance every time.
+    bool turningTowards = (rate > 0.0f) == (err > 0.0f) && fabsf(rate) > 1.0f;
+    bool endsShort = (endErr > 0.0f) == (err > 0.0f);
+    float cutTol = (turningTowards && endsShort) ? (TOL_ORIENTASI_DEG / 2.0f) : TOL_ORIENTASI_DEG;
+    if (fabsf(endErr) <= cutTol) {
         pwmL = 0;
         pwmR = 0;
         return true;

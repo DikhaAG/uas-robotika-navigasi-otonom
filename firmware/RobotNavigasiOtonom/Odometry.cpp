@@ -15,8 +15,12 @@ EncoderGlitchFilter Odometry::filterKanan = {0, 0, 0};
 
 long Odometry::lastPulsaKiri = 0;
 long Odometry::lastPulsaKanan = 0;
+int8_t Odometry::lastDirKiri = 1;
+int8_t Odometry::lastDirKanan = 1;
 
 void Odometry::init() {
+    lastDirKiri = 1;
+    lastDirKanan = 1;
     lastYawRateDps = 0.0f;
     Hal::pinMode(PIN_ENC_KIRI, INPUT);
     Hal::pinMode(PIN_ENC_KANAN, INPUT);
@@ -99,11 +103,15 @@ void Odometry::update(float dt_sec) {
     lastPulsaKiri = curKiri;
     lastPulsaKanan = curKanan;
 
+    // Encoders count slots in either direction; take the sign from the motor command, or
+    // from the last command while the motors are off (a coasting wheel keeps its direction)
     int dirL = Motors::getDirectionLeft();
     int dirR = Motors::getDirectionRight();
+    if (dirL != 0) lastDirKiri = (int8_t)dirL;
+    if (dirR != 0) lastDirKanan = (int8_t)dirR;
 
-    float dL = (float)dPulsaKiri * cmPerPulse * (float)(dirL != 0 ? dirL : 1);
-    float dR = (float)dPulsaKanan * cmPerPulse * (float)(dirR != 0 ? dirR : 1);
+    float dL = (float)dPulsaKiri * cmPerPulse * (float)lastDirKiri;
+    float dR = (float)dPulsaKanan * cmPerPulse * (float)lastDirKanan;
 
     float d = (dL + dR) / 2.0f;
     totalDistanceMoved += (d >= 0.0f ? d : -d);
