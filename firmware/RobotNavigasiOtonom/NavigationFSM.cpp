@@ -6,7 +6,6 @@
 #include "CalibrationService.h"
 #include "FloatText.h"
 #include "TripRecorder.h"
-#include "UntetheredTest.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -242,19 +241,11 @@ void NavigationFSM::update() {
     switch (currentState) {
         case STATE_IDLE: {
             Motors::stopMotors();
+            Hal::digitalWrite(PIN_LED, (now % 1000UL < 500UL) ? HIGH : LOW);
+            Hal::setBuzzer(false);
 
             // Handle room selection ('1'-'4') and ASCII calibration protocol frames ('!...')
             CalibrationService::update();
-
-            // Powered on with D12 held to GND: D12 runs U2/U3 tests instead of navigation,
-            // and the test mode owns the LED and buzzer until power-off
-            if (UntetheredTest::isArmed()) {
-                UntetheredTest::update(now);
-                break;
-            }
-
-            Hal::digitalWrite(PIN_LED, (now % 1000UL < 500UL) ? HIGH : LOW);
-            Hal::setBuzzer(false);
 
             // Remember hand-pushed distance in EEPROM for untethered calibration (!TRIP:READ)
             TripRecorder::update(now);

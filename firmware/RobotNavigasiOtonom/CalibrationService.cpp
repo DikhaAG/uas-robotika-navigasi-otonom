@@ -4,7 +4,6 @@
 #include "WallDetector.h"
 #include "FloatText.h"
 #include "TripRecorder.h"
-#include "UntetheredTest.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -471,15 +470,6 @@ bool CalibrationService::executeCommand(const char* cmd, char* response, size_t 
     }
     if (strcmp(cmd, "!TRIP:READ") == 0) {
         return handleTripRead(response, responseSize);
-    }
-    if (strcmp(cmd, "!SOLO:READ") == 0) {
-        UntetheredTest::printLog(response, responseSize);
-        return true;
-    }
-    if (strcmp(cmd, "!SOLO:CLEAR") == 0) {
-        UntetheredTest::clearLog();
-        snprintf(response, responseSize, "!OK");
-        return true;
     }
 
     if (response != NULL && responseSize > 0) {

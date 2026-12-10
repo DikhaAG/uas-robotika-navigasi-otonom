@@ -20,7 +20,6 @@ tests/test_obstacle_avoidance
 tests/test_fsm
 tests/test_calibration_profile
 tests/test_calibration_protocol
-tests/test_untethered_test
 tools/sim_navigation
 
 # Python artifacts
