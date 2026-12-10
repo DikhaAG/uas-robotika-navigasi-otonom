@@ -661,7 +661,7 @@ python3 tools/plot_trajectory.py babak1_room2.csv -o babak1_room2.svg
 
 ## 5. Kalibrasi Manual Alternatif (`Uji_Encoder` & `Uji_MPU6050`)
 
-Jika Anda ingin menguji komponen secara terpisah tanpa Python CLI, repositori juga menyediakan dua *sketch* diagnostik mandiri di folder `firmware/`:
+Jika Anda ingin menguji komponen secara terpisah tanpa Python CLI, repositori juga menyediakan dua *sketch* diagnostik mandiri di folder `firmware/`. Sebelum membukanya di Arduino IDE, jalankan **`make kalibrasi`** sekali dari folder proyek (dan setiap habis `git pull`/mengubah `Config.h`): perintah ini menyalin `Config.h` dan `EncoderGlitchFilter.h` ke folder kedua sketch, karena Arduino IDE tidak bisa membaca file di luar folder sketch. Lupa langkah ini = compile berhenti dengan pesan `Jalankan 'make kalibrasi'`.
 
 1. **`firmware/Uji_Encoder/Uji_Encoder.ino` (Protokol U1):**
    - Upload sketch ke Arduino Uno dan buka Serial Monitor (`115200 baud`).

@@ -5,8 +5,14 @@
 // =================================================================
 
 #include <Arduino.h>
-#include "../RobotNavigasiOtonom/Config.h"
-#include "../RobotNavigasiOtonom/EncoderGlitchFilter.h"
+// Config.h & EncoderGlitchFilter.h are copied here from RobotNavigasiOtonom by `make kalibrasi`
+// (Arduino cannot include files from outside a sketch folder).
+#if __has_include("Config.h") && __has_include("EncoderGlitchFilter.h")
+  #include "Config.h"
+  #include "EncoderGlitchFilter.h"
+#else
+  #error "File pendukung belum disalin ke folder sketch ini. Jalankan 'make kalibrasi' dari folder proyek, lalu buka ulang sketch."
+#endif
 
 // --- ISR Variables ---
 volatile long pulsaKiri  = 0;

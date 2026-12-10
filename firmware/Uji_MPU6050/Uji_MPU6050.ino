@@ -6,7 +6,13 @@
 
 #include <Arduino.h>
 #include <Wire.h>
-#include "../RobotNavigasiOtonom/Config.h"
+// Config.h is copied here from RobotNavigasiOtonom by `make kalibrasi`
+// (Arduino cannot include files from outside a sketch folder).
+#if __has_include("Config.h")
+  #include "Config.h"
+#else
+  #error "File pendukung belum disalin ke folder sketch ini. Jalankan 'make kalibrasi' dari folder proyek, lalu buka ulang sketch."
+#endif
 
 float gyroBiasZ = 0.0f;
 float sudutZ = 0.0f;

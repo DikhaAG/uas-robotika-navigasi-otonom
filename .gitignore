@@ -26,6 +26,7 @@ tools/sim_navigation
 # Main firmware modules copied next to the calibration sketches by `make kalibrasi`
 firmware/Kalibrasi_U*/*.h
 firmware/Kalibrasi_U*/*.cpp
+firmware/Uji_*/*.h
 
 # Python artifacts
 __pycache__/
