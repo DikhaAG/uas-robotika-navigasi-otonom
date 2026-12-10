@@ -23,14 +23,15 @@ TESTS = tests/test_motors \
         tests/test_obstacle_avoidance \
         tests/test_fsm \
         tests/test_calibration_profile \
-        tests/test_calibration_protocol
+        tests/test_calibration_protocol \
+        tests/test_kalibrasi_mandiri
 
 SIM_BIN = tools/sim_navigation
 
 TIMEOUT_BIN ?= $(shell which timeout 2>/dev/null || which gtimeout 2>/dev/null)
 TEST_TIMEOUT ?= $(if $(TIMEOUT_BIN),$(TIMEOUT_BIN) 10s,)
 
-.PHONY: all test check lint run_simulation install-hooks clean blender_fetch blender_convert blender_model
+.PHONY: all test check lint run_simulation install-hooks clean blender_fetch blender_convert blender_model kalibrasi
 
 all: check
 
@@ -75,6 +76,19 @@ tests/test_calibration_profile: tests/test_calibration_profile.cpp $(SRCS)
 
 tests/test_calibration_protocol: tests/test_calibration_protocol.cpp $(SRCS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
+
+tests/test_kalibrasi_mandiri: tests/test_kalibrasi_mandiri.cpp $(SRCS) firmware/KalibrasiMandiri/KalibrasiMandiri.cpp
+	$(CXX) $(CXXFLAGS) -I firmware/KalibrasiMandiri $^ -o $@
+
+# Arduino cannot include files from outside a sketch folder, so copy the main firmware
+# modules and the shared runner next to each untethered calibration sketch (gitignored).
+KALIBRASI_SKETCHES = firmware/Kalibrasi_U1 firmware/Kalibrasi_U2 firmware/Kalibrasi_U3
+kalibrasi:
+	@for d in $(KALIBRASI_SKETCHES); do \
+		rm -f $$d/*.h $$d/*.cpp; \
+		cp firmware/RobotNavigasiOtonom/*.h firmware/RobotNavigasiOtonom/*.cpp firmware/KalibrasiMandiri/*.h firmware/KalibrasiMandiri/*.cpp $$d/; \
+		echo "  ✓ $$d siap dibuka di Arduino IDE"; \
+	done
 
 tools/sim_navigation: tools/sim_navigation.cpp $(SRCS)
 	$(CXX) $(CXXFLAGS) $^ -o $@

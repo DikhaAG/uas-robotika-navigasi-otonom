@@ -20,7 +20,12 @@ tests/test_obstacle_avoidance
 tests/test_fsm
 tests/test_calibration_profile
 tests/test_calibration_protocol
+tests/test_kalibrasi_mandiri
 tools/sim_navigation
+
+# Main firmware modules copied next to the calibration sketches by `make kalibrasi`
+firmware/Kalibrasi_U*/*.h
+firmware/Kalibrasi_U*/*.cpp
 
 # Python artifacts
 __pycache__/

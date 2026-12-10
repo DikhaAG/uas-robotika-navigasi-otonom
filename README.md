@@ -93,6 +93,8 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   │   ├── TripRecorder.h / .cpp       # Simpan jarak dorong tangan ke EEPROM (kalibrasi diameter tanpa USB)
 │   │   ├── EncoderGlitchFilter.h       # Filter derau PWM motor pada pulsa encoder (level harus bertahan ≥1 ms)
 │   │   └── FloatText.h                 # Format/parse float tanpa "%f" (printf AVR Arduino tak mendukung float)
+│   ├── KalibrasiMandiri/               # Runner bersama sketch Kalibrasi_U1/U2/U3 (D12 = mulai, log hasil di EEPROM)
+│   ├── Kalibrasi_U1/ … Kalibrasi_U3/   # Sketch kalibrasi tanpa kabel USB, satu per uji (siapkan dengan `make kalibrasi`)
 │   ├── Uji_Encoder/                    # Sketch uji mandiri U1 (encoder & diameter roda)
 │   └── Uji_MPU6050/                    # Sketch uji mandiri U2 (gyroscope & rotasi 90°)
 ├── tools/
@@ -107,7 +109,7 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   ├── check_docs_consistency.py       # Pemeriksa konsistensi README.md & docs/ terhadap kode
 │   └── blender/                        # Pembangun model 3D robot + 41 kabel (netlist, layout, rute, Blender)
 ├── assets/3d/                          # Manifest model 3D (sources.json), koordinat pin (anchors.json), SOURCES.md
-├── tests/                              # Unit test C++ (9 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
+├── tests/                              # Unit test C++ (10 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
 └── docs/
     ├── hardware/                       # pinout.md, power-budget.md, wiring-schematic.md & renders/ (gambar model 3D)
     ├── calibration/                    # protocols-u1-u4.md
@@ -236,7 +238,7 @@ make check
 
 Perintah `make check` otomatis menjalankan 3 tahap:
 1. **`make lint`**: Memeriksa tidak ada `delay()` yang memblokir di algoritma firmware, validasi sintaks Python, dan pengecekan standar tipe Python.
-2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
+2. **`make test`**: Mengompilasi dan menjalankan seluruh **10 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
 3. **`make run_simulation`**: Mengompilasi simulator native C++ (`tools/sim_navigation`), menjalankan skenario navigasi standar, dan merender `tools/trajectory_plot.svg`.
 
 Jika di akhir terminal muncul pesan:
@@ -440,6 +442,31 @@ Seluruh wizard (U0–U4), Serial Monitor, pemilihan ruangan, dan telemetri dapat
 > Membuka port Bluetooth **tidak** me-reset Arduino (tidak ada sinyal DTR), sehingga pilihan ruangan dan status lainnya tetap tersimpan.
 
 > **Satu port, satu program.** Serial Monitor Arduino IDE, `serial_console.py`, dan wizard tidak bisa memakai port yang sama bersamaan; konsol dan wizard mengunci port secara eksklusif dan menampilkan cara membebaskannya bila port sedang dipakai. Hindari `python3 -m serial.tools.miniterm` bawaan pyserial: ketikan tidak ditampilkan, `Ctrl+C` ikut terkirim ke robot, dan tombol keluarnya (`Ctrl+]`) sering tidak berfungsi di keyboard Mac sehingga program tampak *freeze* sambil tetap memegang port.
+
+#### Opsi: Kalibrasi U1–U3 Tanpa Kabel (Sketch `Kalibrasi_U1`/`U2`/`U3`)
+Kabel USB yang menjuntai menahan robot saat maju (U1), berputar (U2), atau melaju jauh (U3), dan HC-05 tidak selalu bisa diandalkan. Untuk itu tersedia **satu sketch terpisah per uji**. Firmware lomba `RobotNavigasiOtonom` tidak berubah sama sekali; sketch ini memakai modul yang sama (motor, trim/inversi & diameter dari EEPROM, gyro, perlambatan putar), sehingga hasilnya mewakili robot saat lomba.
+
+| Sketch | Gerakan setiap D12 disentuh | Yang diukur | Panduan |
+|---|---|---|---|
+| `firmware/Kalibrasi_U1/` | Maju lurus 100 cm (menurut encoder) | Jarak nyata dari selotip awal ke as roda | [D. U1](#d-u1-diameter-roda--keseimbangan-motor-robot-di-lantai-maju-100-cm) |
+| `firmware/Kalibrasi_U2/` | Berputar di tempat 90° ke kiri | Sudut nyata terhadap garis siku-siku | [E. U2](#e-u2-putar-di-tempat-90-uji-gyro) |
+| `firmware/Kalibrasi_U3/` | Lurus 150 cm berpandu gyro | Simpangan as roda dari garis acuan | [F. U3](#f-u3-jalan-lurus-150-cm-berpandu-gyro) |
+
+1. **Siapkan sekali** (setiap habis `git pull` atau mengubah firmware): jalankan `make kalibrasi` dari folder proyek. Arduino IDE tidak bisa membaca file di luar folder sketch, jadi perintah ini menyalin modul firmware utama ke ketiga folder sketch (salinan tidak masuk git). Lupa langkah ini = compile berhenti dengan pesan `Jalankan 'make kalibrasi'`.
+2. **Upload** sketch yang diinginkan lewat USB (`TXD` HC-05 dilepas dari `D0`), lalu **cabut USB**.
+3. **Sakelar ON** → bip 2×, LED berkedip **cepat** = siap.
+4. **Sentuhkan jumper `D12` ke `GND`, lepas, jauhkan tangan.** Urutannya: jeda 1 detik (LED mati) → **LED menyala 2 detik: jangan sentuh robot** (bias gyro diukur) → robot bergerak → **bip panjang** = selesai, LED kembali berkedip cepat. Sentuh D12 lagi untuk mengulang; catat hasil fisik setiap run berurutan.
+5. **Baca hasil:** colok USB dan buka Serial Monitor (`9600` baud). Membuka port me-reset Uno dan log langsung tercetak; bisa juga kirim `!SOLO:READ`. Jika HC-05 tersambung ke HP, hasil juga tampil langsung setiap run.
+   ```
+   === KALIBRASI U2 TANPA KABEL ===
+   !SOLO:1:U2:DONE:86.10:88.40:150.2:0
+   !SOLO:2:U2:DONE:87.02:89.15:148.7:0
+   !SOLO:END:2
+   ```
+   Format setiap baris sama dengan balasan `!STEP:…` ([§A](#a-membaca-balasan-robot)). Log menyimpan **8 run terakhir** dan dipakai bersama ketiga sketch; kirim `!SOLO:CLEAR` untuk mengosongkannya. Perintah `!CALIB:READ`/`!CALIB:WRITE` juga berfungsi di sketch ini, jadi trim/diameter bisa dikoreksi tanpa upload ulang.
+6. **Selesai kalibrasi:** upload kembali `firmware/RobotNavigasiOtonom/` untuk lomba (parameter EEPROM tetap tersimpan).
+
+> Bias gyro: sketch ini mengukur bias 2 detik sebelum setiap run, sedangkan `!STEP:U2` lewat serial pada firmware utama memakai bias 0 (bias hanya diukur saat navigasi dimulai). Hasil U2/U3 dari sketch karena itu sedikit lebih akurat.
 
 #### Opsi: Uji & Kalibrasi Lewat HP Android (Tanpa Laptop)
 Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sekali per pairing** sehingga harus di-*unpair*/di-*pair* ulang sebelum setiap program), gunakan HP Android: Bluetooth Classic SPP didukung langsung, tanpa port `/dev/cu.*` maupun pair ulang. Wizard Python tidak berjalan di HP, jadi perintah protokol (tabel di [§6](#6-referensi-protokol-serial-ascii)) dikirim manual dan koreksinya dihitung dengan rumus di bawah. **iPhone tidak bisa** (iOS tidak mendukung SPP).
