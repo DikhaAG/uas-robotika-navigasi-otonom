@@ -46,8 +46,8 @@ _DEFAULT_RESPONSE_TIMEOUT_S: float = 2.0
 _RESPONSE_MARGIN_S: float = 3.0
 _STEP_FIRMWARE_LIMIT_S: Dict[str, float] = {
     "!STEP:U1": 8.0,   # 100 cm drive
-    "!STEP:U2": 5.0,   # in-place turn
-    "!STEP:U3": 12.0,  # 150 cm gyro-guided drive
+    "!STEP:U2": 5.7,   # in-place turn + 0.7 s settle (U2_SETTLE_MS)
+    "!STEP:U3": 12.7,  # 150 cm gyro-guided drive + 0.7 s heading hold
 }
 
 

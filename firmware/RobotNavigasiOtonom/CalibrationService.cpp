@@ -50,22 +50,31 @@ bool CalibrationService::stepCadence(uint32_t now, uint32_t& lastStepMs, uint32_
     int dirR = Motors::getDirectionRight();
     int pwmL = (int)Hal::getPwm(PIN_ENA) * dirL;
     int pwmR = (int)Hal::getPwm(PIN_ENB) * dirR;
-    // Wheel speeds lag the PWM command (robot + gearbox inertia, same 0.08 s as the default
-    // navigation simulator) so turns coast and brake like the real robot
+    // Same motor model as tools/sim_navigation.cpp: 0.165 cm/s per PWM on the 2S design
+    // pack (the battery compensation scales the PWM back up on 3S), and wheel speeds that
+    // lag the command by 0.08 s (robot + gearbox inertia) so the robot coasts and brakes
     static float twinVL = 0.0f;
     static float twinVR = 0.0f;
+    static float twinPulseAccL = 0.0f;
+    static float twinPulseAccR = 0.0f;
+    const float kv = 0.165f / Motors::pwmScaleForBattery(TEGANGAN_BATERAI_V);
     const float lag = 0.02f / (0.08f + 0.02f);
-    twinVL += ((float)pwmL * 0.165f - twinVL) * lag;
-    twinVR += ((float)pwmR * 0.165f - twinVR) * lag;
+    twinVL += ((float)pwmL * kv - twinVL) * lag;
+    twinVR += ((float)pwmR * kv - twinVR) * lag;
     float vL = twinVL;
     float vR = twinVR;
     float omegaRad = (vR - vL) / TRACK_WIDTH_CM;
     float omegaDeg = omegaRad * (180.0f / PI);
     Gyroscope::setMockZRate(omegaDeg);
 
-    float dsL = fabsf(vL * 0.02f);
-    float dsR = fabsf(vR * 0.02f);
-    Odometry::injectPulses((long)(dsL / CM_PER_PULSA), (long)(dsR / CM_PER_PULSA));
+    // Accumulate fractional slots: a tick moves well under one slot at cruise speed
+    twinPulseAccL += fabsf(vL * 0.02f) / Odometry::getCmPerPulse();
+    twinPulseAccR += fabsf(vR * 0.02f) / Odometry::getCmPerPulse();
+    long pulsesL = (long)twinPulseAccL;
+    long pulsesR = (long)twinPulseAccR;
+    twinPulseAccL -= (float)pulsesL;
+    twinPulseAccR -= (float)pulsesR;
+    Odometry::injectPulses(pulsesL, pulsesR);
     Hal::advanceTimeMs(20);
 #endif
 
@@ -311,14 +320,43 @@ bool CalibrationService::handleStepU3(char* response, size_t responseSize) {
         }
 #endif
     }
-    Motors::stopMotors();
     long pL = Odometry::getPulsaKiri();
     long pR = Odometry::getPulsaKanan();
+    float thetaStop = Odometry::getTheta();
+
+    // Hold the heading while the robot coasts to a stop: the wheels do not coast evenly
+    // (the robot yawed ~20 deg right after the motors were cut), so keep steering back to
+    // 0 deg with the coast-predicting pivot for the whole settle window
+    uint32_t tStop = Hal::millis();
+    lastStepMs = tStop;
+    while (Hal::millis() - tStop < U2_SETTLE_MS) {
+        int pwmL = 0, pwmR = 0;
+        if (MotionController::rotateTowards(Odometry::getTheta(), 0.0f, pwmL, pwmR)) {
+            Motors::stopMotors();
+        } else {
+            Motors::setMotor(pwmL, pwmR);
+        }
+#ifdef ARDUINO
+        uint32_t now = Hal::millis();
+        if (now - lastStepMs >= 20) {
+            lastStepMs = now;
+            (void)stepCadence(now, lastStepMs, lastMotionMs, lastPulses);
+        }
+#else
+        (void)stepCadence(0, lastStepMs, lastMotionMs, lastPulses);
+#endif
+    }
+    Motors::stopMotors();
+    float thetaSettled = Odometry::getTheta();
 
     if (response != NULL && responseSize > 0) {
         char errText[FloatText::BUFFER_SIZE];
-        snprintf(response, responseSize, "!U3:DONE:%ld:%ld:%s", pL, pR,
-                 FloatText::format(errText, sizeof(errText), maxErr, 2));
+        char stopText[FloatText::BUFFER_SIZE];
+        char settledText[FloatText::BUFFER_SIZE];
+        snprintf(response, responseSize, "!U3:DONE:%ld:%ld:%s:%s:%s", pL, pR,
+                 FloatText::format(errText, sizeof(errText), maxErr, 2),
+                 FloatText::format(stopText, sizeof(stopText), thetaStop, 2),
+                 FloatText::format(settledText, sizeof(settledText), thetaSettled, 2));
     }
     return true;
 }

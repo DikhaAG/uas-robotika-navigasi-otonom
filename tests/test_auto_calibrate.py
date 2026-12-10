@@ -119,7 +119,8 @@ class TestSerialTransportTiming(unittest.TestCase):
         # Firmware gives up after 8 s (U1), 5 s (U2) and 12 s (U3); the host must wait longer.
         self.assertGreater(response_timeout_s("!STEP:U1"), 8.0)
         self.assertGreater(response_timeout_s("!STEP:U2:90.00"), 5.0)
-        self.assertGreater(response_timeout_s("!STEP:U3"), 12.0)
+        self.assertGreater(response_timeout_s("!STEP:U3"), 12.7)  # + 0.7 s heading hold
+        self.assertGreater(response_timeout_s("!STEP:U2:90"), 5.7)  # + 0.7 s settle
         self.assertGreater(response_timeout_s("!DIAG:MOTOR:140:0:4000"), 4.0)
         self.assertGreater(response_timeout_s("!DIAG:BEEP:3000"), 3.0)
         self.assertGreaterEqual(response_timeout_s("!PING"), 1.5)

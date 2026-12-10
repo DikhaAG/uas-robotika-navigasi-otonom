@@ -492,7 +492,7 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 | `!PULSES:<pL>:<pR>` | `pL`/`pR` = jumlah **pulsa encoder** roda kiri/kanan (berapa kali sensor `FC-03` melihat celah piringan 20 celah) selama motor berputar. |
 | `!U1:DONE:<pL>:<pR>:<distCm>` | `pL`/`pR` = pulsa kiri/kanan selama uji; `distCm` = jarak **menurut perhitungan robot** = rata-rata pulsa × cm-per-pulsa. Robot berhenti saat `distCm` mencapai 100. |
 | `!U2:DONE:<stop>:<diam>:<puncak>:<jenuh>` | `stop` = sudut putar **menurut gyro** saat motor dihentikan; `diam` = sudut menurut gyro **0,7 detik kemudian**, setelah robot selesai meluncur; `puncak` = laju putar terbesar yang terbaca (°/detik); `jenuh` = jumlah sampel (tiap 20 ms) yang **mentok di batas ukur gyro** (±500°/detik; firmware sebelum Desember 2026: ±250°/detik). Firmware lama hanya mengirim `stop`. |
-| `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Pulsa kiri/kanan selama 150 cm dan **simpangan arah terbesar** (derajat) menurut gyro. |
+| `!U3:DONE:<pL>:<pR>:<maxErrDeg>:<stop>:<diam>` | Pulsa kiri/kanan selama 150 cm, **simpangan arah terbesar** (derajat) menurut gyro selama melaju, arah robot saat jarak 150 cm tercapai (`stop`), dan arah setelah robot berhenti (`diam`, 0,7 detik kemudian). Firmware lama hanya mengirim tiga angka pertama. |
 | `!U4:DONE:<distCm>` | Jarak terbaru yang dibaca sonar. |
 
 - **cm per pulsa** = π × `diam` (mm) ÷ 20 ÷ 10. Roda 65 mm → **±1,02 cm/pulsa**, jadi 100 cm ≈ 98 pulsa per roda. Contoh membaca `!U1:DONE:105:92:100.40`: roda kiri berputar lebih banyak (105 vs 92) → robot berbelok ke **kanan**.
@@ -577,7 +577,7 @@ Dengan firmware lama (balasan hanya satu angka), bedakan kedua penyebab memakai 
 ##### F. U3: Jalan Lurus 150 cm Berpandu Gyro
 1. Tempel selotip lurus sepanjang ±170 cm dari as roda searah hadap robot (garis acuan), lalu kirim `!STEP:U3`.
 2. Setelah robot berhenti, ukur **jarak tegak lurus** as roda dari garis acuan.
-3. **Lulus** bila ≤ 5 cm. `maxErrDeg` besar (> 10°) berarti robot sempat melenceng jauh sebelum dikoreksi gyro; jika robot **selalu** melenceng ke sisi yang sama, perhalus trim U1 sebesar 1–2 % dan ulangi. U3 bergantung pada gyro, jadi selesaikan U2 dahulu.
+3. **Lulus** bila ≤ 5 cm. Arah akhir robot (`diam`) wajar dalam ±4°. Setelah jarak tercapai, firmware tidak langsung membiarkan robot meluncur: selama 0,7 detik ia menahan arah 0° dengan gyro, karena roda kiri dan kanan tidak meluncur sama jauh (robot proyek ini sempat berbelok ±20° ke kanan setelah motor mati, padahal lintasannya lurus: `!U3:DONE:130:124:13.06`). `maxErrDeg` besar (> 10°) berarti robot sempat melenceng jauh sebelum dikoreksi gyro; jika robot **selalu** melenceng ke sisi yang sama, perhalus trim U1 sebesar 1–2 % dan ulangi. U3 bergantung pada gyro, jadi selesaikan U2 dahulu.
 
 ##### G. U4: Akurasi Sonar
 1. Letakkan kotak/buku tegak di depan sonar pada jarak **10 cm** (diukur dari muka sensor `HC-SR04`), kirim `!STEP:U4`, catat `distCm`.
@@ -701,7 +701,7 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | `!DIAG:BEEP:<ms>` | `!OK` | Membunyikan buzzer selama `<ms>` milidetik |
 | `!STEP:U1` | `!U1:DONE:<pL>:<pR>:<distCm>` | Eksekusi uji translasi lurus 100 cm |
 | `!STEP:U2:<angle>` | `!U2:DONE:<stop>:<diam>:<puncak>:<jenuh>` | Eksekusi rotasi *in-place* sebesar `<angle>` derajat; sudut gyro saat motor berhenti, sudut 0,7 detik kemudian (setelah meluncur), laju puncak (°/detik), & jumlah sampel gyro jenuh (±500°/detik) |
-| `!STEP:U3` | `!U3:DONE:<pL>:<pR>:<maxErrDeg>` | Eksekusi uji jalur lurus 150 cm berpandu gyro |
+| `!STEP:U3` | `!U3:DONE:<pL>:<pR>:<maxErrDeg>:<stop>:<diam>` | Eksekusi uji jalur lurus 150 cm berpandu gyro, lalu menahan arah 0° selama robot meluncur berhenti; arah saat berhenti & setelah diam |
 | `!STEP:U4` | `!U4:DONE:<distCm>` | Mengambil pembacaan jarak sonar terbaru |
 | `!CALIB:READ` | `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | Membaca parameter kalibrasi aktif (`gyroSign` `+1` = chip MPU6050 menghadap atas, `-1` = menghadap bawah) |
 | `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | `!OK` / `!ERR:INVALID` | Menyimpan parameter kalibrasi baru ke EEPROM (`gyroSign` harus `1`/`-1`; format lama 6 field tetap diterima dan mempertahankan `gyroSign` tersimpan) |

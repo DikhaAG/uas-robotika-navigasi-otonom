@@ -128,10 +128,27 @@ int main() {
     // The turn ends with a counter-thrust brake, then the motors are off before the reply
     assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
 
-    // !STEP:U3 -> !U3:DONE:<pL>:<pR>:<maxHeadingError> (simulates 150 cm straight line cruise)
+    // !STEP:U3 -> !U3:DONE:<pL>:<pR>:<maxHeadingError>:<thetaStop>:<thetaSettled>
+    // (150 cm straight cruise, then a heading hold while the robot coasts to a stop)
     handled = CalibrationService::executeCommand("!STEP:U3", response, sizeof(response));
     assert(handled);
     assert(strncmp(response, "!U3:DONE:", 9) == 0);
+    {
+        char* p = response + 9;
+        strtol(p, &p, 10);
+        assert(*p == ':');
+        strtol(p + 1, &p, 10);
+        assert(*p == ':');
+        strtof(p + 1, &p);
+        assert(*p == ':');
+        float thetaStopU3 = strtof(p + 1, &p);
+        assert(*p == ':');
+        float thetaSettledU3 = strtof(p + 1, &p);
+        assert(*p == '\0');
+        assert(std::fabs(thetaStopU3) < 30.0f);
+        assert(std::fabs(thetaSettledU3) <= TOL_ORIENTASI_DEG + 0.5f);
+        assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
+    }
 
     // !STEP:U4 -> !U4:DONE:<sonarCm>
     UltrasonicSonar::setMockDistance(20.15f);
