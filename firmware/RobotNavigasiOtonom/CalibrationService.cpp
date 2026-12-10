@@ -24,6 +24,82 @@ CalibrationProfile& CalibrationService::getActiveProfile() {
     return activeProfile;
 }
 
+// Every Config.h constant that changes how the robot moves or senses, for the
+// configuration code. Add new tuning constants here so a stale sketch build shows a
+// different code. Kept in flash (PROGMEM) so the tables cost no SRAM on the Uno.
+#ifndef ARDUINO
+  #define PROGMEM
+  #define memcpy_P memcpy
+#endif
+static const float CONFIG_FLOATS[] PROGMEM = {
+    (float)DIAMETER_RODA_MM,
+    (float)JARAK_RODA_MM,
+    (float)GYRO_SCALE_LSB_PER_DPS,
+    (float)GYRO_SIGN,
+    (float)SUDUT_PERLAMBATAN_DEG,
+    (float)DECEL_BEBAS_DPS2,
+    (float)KP_HEADING,
+    (float)TRIM_MOTOR_KIRI,
+    (float)TRIM_MOTOR_KANAN,
+    (float)TEGANGAN_DESAIN_V,
+    (float)TEGANGAN_BATERAI_V,
+    (float)DROP_DRIVER_V,
+    (float)JARAK_DECEL_CM,
+    (float)TOL_WP_CM,
+    (float)TOL_AKHIR_CM,
+    (float)TOL_ORIENTASI_DEG,
+    (float)AMBANG_BELOK_DEG,
+    (float)JARAK_RINTANGAN_CM,
+    (float)SUDUT_PINDAI_DEG,
+    (float)JARAK_LOLOS_MIN_CM,
+    (float)JARAK_MUNDUR_CM,
+    (float)LANE_OFFSET_Y_CM,
+    (float)CORRIDOR_HALF_WIDTH,
+    (float)BATAS_KORIDOR_Y_CM,
+    (float)BATAS_KORIDOR_X_MIN,
+};
+static const int32_t CONFIG_INTS[] PROGMEM = {
+    (int32_t)JUMLAH_SLOT_ENCODER,
+    (int32_t)ENCODER_MIN_LEVEL_US,
+    (int32_t)GYRO_CONFIG_FS,
+    (int32_t)GYRO_RAW_SATURASI,
+    (int32_t)U2_SETTLE_MS,
+    (int32_t)PWM_BASE,
+    (int32_t)PWM_SLOW,
+    (int32_t)PWM_TURN,
+    (int32_t)PWM_TURN_MIN,
+    (int32_t)PWM_REM_LAWAN,
+    (int32_t)PERIODE_ODOMETRI_MS,
+    (int32_t)PERIODE_SONAR_MS,
+    (int32_t)TIMEOUT_STALL_MS,
+};
+
+// CRC-16/CCITT-FALSE over raw bytes. AVR and the desktop both store float as 4-byte
+// little-endian IEEE-754 and int32_t as 4 bytes, so the code matches on robot and host.
+static uint16_t crc16Bytes(uint16_t crc, const uint8_t* data, uint8_t len) {
+    for (uint8_t i = 0; i < len; ++i) {
+        crc ^= (uint16_t)data[i] << 8;
+        for (uint8_t b = 0; b < 8; ++b) {
+            crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
+        }
+    }
+    return crc;
+}
+
+uint16_t CalibrationService::getConfigFingerprint() {
+    uint16_t crc = 0xFFFFu;
+    uint8_t buf[4];
+    for (uint8_t i = 0; i < sizeof(CONFIG_FLOATS) / sizeof(CONFIG_FLOATS[0]); ++i) {
+        memcpy_P(buf, &CONFIG_FLOATS[i], sizeof(buf));
+        crc = crc16Bytes(crc, buf, sizeof(buf));
+    }
+    for (uint8_t i = 0; i < sizeof(CONFIG_INTS) / sizeof(CONFIG_INTS[0]); ++i) {
+        memcpy_P(buf, &CONFIG_INTS[i], sizeof(buf));
+        crc = crc16Bytes(crc, buf, sizeof(buf));
+    }
+    return crc;
+}
+
 void CalibrationService::update() {
     while (Hal::serialAvailable() > 0) {
         char c = (char)Hal::serialRead();
@@ -512,6 +588,10 @@ bool CalibrationService::executeCommand(const char* cmd, char* response, size_t 
     }
     if (strcmp(cmd, "!CALIB:RESET") == 0) {
         return handleCalibReset(response, responseSize);
+    }
+    if (strcmp(cmd, "!VER") == 0) {
+        snprintf(response, responseSize, "!VER:%04X", (unsigned)getConfigFingerprint());
+        return true;
     }
     if (strcmp(cmd, "!TRIP:READ") == 0) {
         return handleTripRead(response, responseSize);

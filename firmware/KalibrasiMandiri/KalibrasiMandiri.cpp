@@ -73,6 +73,11 @@ void KalibrasiMandiri::start(const char* name, const char* command) {
     Hal::serialPrint(KM_TEXT("=== KALIBRASI "));
     Hal::serialPrint(name);
     Hal::serialPrintln(KM_TEXT(" TANPA KABEL ==="));
+    // Must match the code the race firmware prints (and answers to !VER) after upload
+    char code[5];
+    snprintf(code, sizeof(code), "%04X", (unsigned)CalibrationService::getConfigFingerprint());
+    Hal::serialPrint(KM_TEXT("KODE KONFIGURASI: "));
+    Hal::serialPrintln(code);
     Hal::serialPrintln(KM_TEXT("Sentuhkan D12 ke GND lalu lepas & jauhkan tangan; LED nyala = jangan sentuh robot."));
     printLog();
 

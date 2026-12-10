@@ -32,6 +32,11 @@ void setup() {
     NavigationFSM::init();
 
     Hal::serialPrintln("=== ROBOT NAVIGASI OTONOM (POLSRI TC253421) ===");
+    // Same code as the Kalibrasi_U* sketches print = same tuning as what was calibrated
+    char code[5];
+    snprintf(code, sizeof(code), "%04X", (unsigned)CalibrationService::getConfigFingerprint());
+    Hal::serialPrint(F("KODE KONFIGURASI: "));
+    Hal::serialPrintln(code);
     Hal::serialPrintln("Pilih Ruangan ('1'-'4'), lalu tekan START (D12).");
 }
 

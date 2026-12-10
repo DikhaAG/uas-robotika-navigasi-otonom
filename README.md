@@ -461,12 +461,14 @@ Kabel USB yang menjuntai menahan robot saat maju (U1), berputar (U2), atau melaj
 5. **Baca hasil:** colok USB dan buka Serial Monitor (`9600` baud). Membuka port me-reset Uno dan log langsung tercetak; bisa juga kirim `!SOLO:READ`. Jika HC-05 tersambung ke HP, hasil juga tampil langsung setiap run.
    ```
    === KALIBRASI U2 TANPA KABEL ===
+   KODE KONFIGURASI: 6A08
    !SOLO:1:U2:DONE:86.10:88.40:150.2:0
    !SOLO:2:U2:DONE:87.02:89.15:148.7:0
    !SOLO:END:2
    ```
    Format setiap baris sama dengan balasan `!STEP:…` ([§A](#a-membaca-balasan-robot)). Log menyimpan **8 run terakhir** dan dipakai bersama ketiga sketch; kirim `!SOLO:CLEAR` untuk mengosongkannya. Perintah `!CALIB:READ`/`!CALIB:WRITE` juga berfungsi di sketch ini, jadi trim/diameter bisa dikoreksi tanpa upload ulang.
 6. **Selesai kalibrasi:** upload kembali `firmware/RobotNavigasiOtonom/` untuk lomba (parameter EEPROM tetap tersimpan).
+7. **Pastikan kalibrasi sejalan dengan firmware lomba:** baris `KODE KONFIGURASI: …` yang dicetak sketch kalibrasi saat menyala harus **sama** dengan yang dicetak firmware lomba (atau balasan `!VER`), dan `!CALIB:READ` di firmware lomba harus menampilkan nilai hasil U1. Sketch hanya pembungkus: setiap uji dijalankan oleh `CalibrationService::executeCommand("!STEP:…")` milik firmware lomba, dengan berkas modul yang disalin byte demi byte oleh `make kalibrasi`, dan profil kalibrasi dibaca dari EEPROM yang sama (alamat 0; log `!SOLO` di alamat 128 tidak menyentuhnya). Kode berbeda berarti salah satu dibangun dari `Config.h` lain: jalankan `make kalibrasi`, upload ulang keduanya, lalu bandingkan lagi.
 
 > Bias gyro: sketch ini mengukur bias 2 detik sebelum setiap run, sedangkan `!STEP:U2` lewat serial pada firmware utama memakai bias 0 (bias hanya diukur saat navigasi dimulai). Hasil U2/U3 dari sketch karena itu sedikit lebih akurat.
 
@@ -706,6 +708,7 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | `!CALIB:READ` | `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | Membaca parameter kalibrasi aktif (`gyroSign` `+1` = chip MPU6050 menghadap atas, `-1` = menghadap bawah) |
 | `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | `!OK` / `!ERR:INVALID` | Menyimpan parameter kalibrasi baru ke EEPROM (`gyroSign` harus `1`/`-1`; format lama 6 field tetap diterima dan mempertahankan `gyroSign` tersimpan) |
 | `!CALIB:RESET` | `!RESET:OK` | Menghapus EEPROM & kembali ke nilai default `Config.h` |
+| `!VER` | `!VER:<kode>` | Kode konfigurasi 4 digit heksa (CRC-16 semua konstanta gerak & sensor di `Config.h`). Firmware lomba dan sketch `Kalibrasi_U*` juga mencetaknya saat menyala (`KODE KONFIGURASI: …`); kode sama = pengaturan gerak sama |
 | `!TRIP:READ` | `!TRIP:<pL>:<pR>` / `!TRIP:NONE` | Pulsa trip terakhir yang tersimpan di EEPROM (robot didorong tangan tanpa USB, disimpan otomatis setelah roda diam 1 detik bila ≥20 pulsa; trip baru dimulai saat Arduino menyala/reset) |
 
 ---

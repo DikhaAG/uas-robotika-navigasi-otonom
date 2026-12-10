@@ -19,6 +19,12 @@ public:
 
     static CalibrationProfile& getActiveProfile();
 
+    // CRC-16 of every motion and sensor constant in Config.h ("kode konfigurasi").
+    // The race firmware and the Kalibrasi_U* sketches print it at start-up and answer
+    // !VER with it: equal codes mean both were built with the same tuning, so what was
+    // calibrated with a sketch is what the race firmware runs.
+    static uint16_t getConfigFingerprint();
+
 private:
     static CalibrationProfile activeProfile;
 

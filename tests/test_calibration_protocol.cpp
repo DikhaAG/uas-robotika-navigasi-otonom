@@ -72,7 +72,19 @@ int main() {
     assert(handled);
     assert(strcmp(response, "!ERR:MALFORMED") == 0);
 
-    std::cout << "  ✓ Test 2: Basic Command Dispatch (!PING, !ERR) passed." << std::endl;
+    // !VER -> !VER:<4 hex digits>: fingerprint of every motion/sensor constant in Config.h,
+    // printed by both the race firmware and the calibration sketches so they can be compared
+    handled = CalibrationService::executeCommand("!VER", response, sizeof(response));
+    assert(handled);
+    {
+        char expected[16];
+        snprintf(expected, sizeof(expected), "!VER:%04X", (unsigned)CalibrationService::getConfigFingerprint());
+        assert(strcmp(response, expected) == 0);
+        assert(strlen(response) == 9);
+        assert(CalibrationService::getConfigFingerprint() == CalibrationService::getConfigFingerprint());
+    }
+
+    std::cout << "  ✓ Test 2: Basic Command Dispatch (!PING, !VER, !ERR) passed." << std::endl;
 
     // ----------------------------------------------------
     // Test 3: Diagnostic Queries (!DIAG:ALL, !DIAG:MOTOR, !DIAG:BEEP)

@@ -38,6 +38,10 @@ int main() {
         assert(!Hal::isMockBuzzerOn());
         assert(KalibrasiMandiri::getRunCount() == 0);
         assert(strstr(Hal::getMockSerialOutput(), "KALIBRASI U2") != NULL);
+        // The banner shows the same configuration code as the race firmware's !VER
+        char code[32];
+        snprintf(code, sizeof(code), "KODE KONFIGURASI: %04X", (unsigned)CalibrationService::getConfigFingerprint());
+        assert(strstr(Hal::getMockSerialOutput(), code) != NULL);
         std::cout << "  ✓ Test 1: Power-on beeps twice and idles until D12 is touched." << std::endl;
     }
 
