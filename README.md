@@ -91,6 +91,7 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   │   ├── CalibrationService.h / .cpp # Layanan diagnostik U0 & kalibrasi U1-U4 di firmware
 │   │   ├── AsciiProtocolDecoder.h/.cpp # Parser perintah serial ASCII ('!...') & ruang ('1'-'4')
 │   │   ├── TripRecorder.h / .cpp       # Simpan jarak dorong tangan ke EEPROM (kalibrasi diameter tanpa USB)
+│   │   ├── UntetheredTest.h / .cpp     # Mode Uji Mandiri: U2/U3 dimulai lewat D12 tanpa USB, hasil ke EEPROM
 │   │   ├── EncoderGlitchFilter.h       # Filter derau PWM motor pada pulsa encoder (level harus bertahan ≥1 ms)
 │   │   └── FloatText.h                 # Format/parse float tanpa "%f" (printf AVR Arduino tak mendukung float)
 │   ├── Uji_Encoder/                    # Sketch uji mandiri U1 (encoder & diameter roda)
@@ -107,7 +108,7 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   ├── check_docs_consistency.py       # Pemeriksa konsistensi README.md & docs/ terhadap kode
 │   └── blender/                        # Pembangun model 3D robot + 41 kabel (netlist, layout, rute, Blender)
 ├── assets/3d/                          # Manifest model 3D (sources.json), koordinat pin (anchors.json), SOURCES.md
-├── tests/                              # Unit test C++ (9 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
+├── tests/                              # Unit test C++ (10 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
 └── docs/
     ├── hardware/                       # pinout.md, power-budget.md, wiring-schematic.md & renders/ (gambar model 3D)
     ├── calibration/                    # protocols-u1-u4.md
@@ -236,7 +237,7 @@ make check
 
 Perintah `make check` otomatis menjalankan 3 tahap:
 1. **`make lint`**: Memeriksa tidak ada `delay()` yang memblokir di algoritma firmware, validasi sintaks Python, dan pengecekan standar tipe Python.
-2. **`make test`**: Mengompilasi dan menjalankan seluruh **9 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
+2. **`make test`**: Mengompilasi dan menjalankan seluruh **10 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
 3. **`make run_simulation`**: Mengompilasi simulator native C++ (`tools/sim_navigation`), menjalankan skenario navigasi standar, dan merender `tools/trajectory_plot.svg`.
 
 Jika di akhir terminal muncul pesan:
@@ -555,6 +556,23 @@ Dengan firmware lama (balasan hanya satu angka), bedakan kedua penyebab memakai 
 2. Ulangi untuk **20 cm** dan **40 cm**.
 3. **Lulus** bila tiap selisih ≤ 1,0 cm. Selisih besar atau tidak stabil: pastikan permukaan kotak tegak lurus sensor dan tidak ada kabel di depan sonar.
 
+##### I. Mode Uji Mandiri: U2 & U3 Tanpa Kabel (Mulai Lewat D12)
+Kabel USB yang menjuntai menahan robot saat berputar (U2) atau berjalan jauh (U3), dan HC-05 tidak selalu bisa diandalkan. Firmware menyediakan **Mode Uji Mandiri**: cukup upload sekali, cabut USB, lalu setiap uji dimulai dengan menyentuhkan jumper `D12` ke `GND`. Hasilnya disimpan ke EEPROM dan dibaca nanti.
+
+1. **Masuk mode:** sakelar robot **OFF** → tempelkan jumper `D12` ke `GND` → sakelar **ON**. Robot berbunyi **3×** dan LED menyala. Lepaskan jumper; LED berkedip **cepat** = siap. (Menyala biasa tanpa jumper = D12 tetap tombol START navigasi seperti biasa. Mode ini hilang begitu robot dimatikan, jadi tidak mungkin terbawa ke lomba.)
+2. **Jalankan satu uji:** posisikan robot pada selotip acuan, sentuhkan jumper `D12` ke `GND` sebentar lalu lepas, dan **jauhkan tangan**. Urutannya:
+   - jeda 1 detik (LED mati) → **bip** penanda uji: **1× = U2** (putar 90° ke kiri), **2× = U3** (lurus 150 cm);
+   - **LED menyala 2 detik: jangan sentuh robot** (bias gyro diukur, berbeda dari `!STEP:U2` lewat serial yang tidak mengukur bias);
+   - robot bergerak, lalu **satu bip panjang** = selesai. LED kembali berkedip cepat.
+3. Sentuhan berikutnya bergantian **U2 → U3 → U2 → …**. Ukur dan **catat hasil fisik setiap run** (sudut U2, simpangan U3) berurutan, karena run diberi nomor 1, 2, 3, ….
+4. **Baca hasil:** sambungkan USB (atau HC-05), kirim `!SOLO:READ`. Contoh balasan:
+   ```
+   !SOLO:1:U2:DONE:86.10:88.40:150.2:0
+   !SOLO:2:U3:DONE:150:147:2.85
+   !SOLO:END:2
+   ```
+   Formatnya sama dengan balasan `!STEP:U2:90` dan `!STEP:U3` (lihat [§A](#a-membaca-balasan-robot)). Log menyimpan **8 run terakhir**; kirim `!SOLO:CLEAR` sebelum sesi baru agar penomoran mulai dari 1. Jika HC-05 sedang tersambung ke HP, balasan juga tampil langsung setiap run.
+
 ##### H. Menjalankan Robot
 Kirim `1`–`4` untuk memilih ruangan, lalu tempelkan jumper `D12` ke `GND` (START). **Jangan sentuh robot 2 detik pertama** (`STATE_KALIBRASI` mengukur bias gyro). Telemetri yang tampil dapat disimpan lewat ⋮ → *Save* lalu disalin ke laptop untuk `tools/plot_trajectory.py`.
 
@@ -677,6 +695,8 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | `!CALIB:READ` | `!CALIB:DATA:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | Membaca parameter kalibrasi aktif (`gyroSign` `+1` = chip MPU6050 menghadap atas, `-1` = menghadap bawah) |
 | `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | `!OK` / `!ERR:INVALID` | Menyimpan parameter kalibrasi baru ke EEPROM (`gyroSign` harus `1`/`-1`; format lama 6 field tetap diterima dan mempertahankan `gyroSign` tersimpan) |
 | `!CALIB:RESET` | `!RESET:OK` | Menghapus EEPROM & kembali ke nilai default `Config.h` |
+| `!SOLO:READ` | `!SOLO:<n>:<balasan>` per run, lalu `!SOLO:END:<jumlah>` | Hasil Mode Uji Mandiri (U2/U3 dimulai lewat D12 tanpa USB) yang tersimpan di EEPROM, 8 run terakhir, terlama dahulu |
+| `!SOLO:CLEAR` | `!OK` | Mengosongkan log Mode Uji Mandiri (penomoran run mulai lagi dari 1) |
 | `!TRIP:READ` | `!TRIP:<pL>:<pR>` / `!TRIP:NONE` | Pulsa trip terakhir yang tersimpan di EEPROM (robot didorong tangan tanpa USB, disimpan otomatis setelah roda diam 1 detik bila ≥20 pulsa; trip baru dimulai saat Arduino menyala/reset) |
 
 ---

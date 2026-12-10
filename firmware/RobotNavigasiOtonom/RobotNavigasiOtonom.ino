@@ -13,6 +13,7 @@
 #include "CalibrationService.h"
 #include "NavigationFSM.h"
 #include "TripRecorder.h"
+#include "UntetheredTest.h"
 
 static uint32_t lastLoopMs = 0;
 
@@ -30,6 +31,7 @@ void setup() {
     AsciiProtocolDecoder::init();
     CalibrationService::init();
     NavigationFSM::init();
+    UntetheredTest::init();  // D12 held to GND at power-on -> untethered U2/U3 test mode
 
     Hal::serialPrintln("=== ROBOT NAVIGASI OTONOM (POLSRI TC253421) ===");
     Hal::serialPrintln("Pilih Ruangan ('1'-'4'), lalu tekan START (D12).");
