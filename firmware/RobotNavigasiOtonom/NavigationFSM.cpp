@@ -307,7 +307,10 @@ void NavigationFSM::update() {
             // 2. Drive towards target waypoint using MotionController
             Waypoint target = WaypointQueue::getCurrentWaypoint();
             bool isFinal = WaypointQueue::isFinal();
-            float tol = isFinal ? TOL_AKHIR_CM : TOL_WP_CM;
+            // Bypass-lane points (y = +/-LANE_OFFSET_Y_CM, inside the corridor) leave only ~3 cm
+            // between the robot's side and the box, so they need the tight tolerance too
+            bool onLane = fabsf(target.y) > 1.0f && fabsf(target.y) < CORRIDOR_HALF_WIDTH;
+            float tol = (isFinal || onLane) ? TOL_AKHIR_CM : TOL_WP_CM;
 
             MotionCommand cmd = MotionController::driveTowards(
                 pose.x, pose.y, pose.theta,
@@ -316,8 +319,10 @@ void NavigationFSM::update() {
                 tol
             );
 
-            // 3. Check waypoint arrival
-            if (cmd.achieved) {
+            // 3. Check waypoint arrival. An intermediate waypoint the robot has coasted just past
+            // (now behind it, within TOL_WP_CM) also counts, instead of pivoting 180 deg back to it.
+            bool passed = !isFinal && cmd.distError <= TOL_WP_CM && fabsf(cmd.angleError) > 90.0f;
+            if (cmd.achieved || passed) {
                 if (isFinal) {
                     // Back wall verification: distance to back wall confirms settlement <= 25 cm
                     float backWallDist = UltrasonicSonar::getDistance();

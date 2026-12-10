@@ -50,8 +50,15 @@ bool CalibrationService::stepCadence(uint32_t now, uint32_t& lastStepMs, uint32_
     int dirR = Motors::getDirectionRight();
     int pwmL = (int)Hal::getPwm(PIN_ENA) * dirL;
     int pwmR = (int)Hal::getPwm(PIN_ENB) * dirR;
-    float vL = (float)pwmL * 0.165f;
-    float vR = (float)pwmR * 0.165f;
+    // Wheel speeds lag the PWM command (robot + gearbox inertia, same 0.08 s as the default
+    // navigation simulator) so turns coast and brake like the real robot
+    static float twinVL = 0.0f;
+    static float twinVR = 0.0f;
+    const float lag = 0.02f / (0.08f + 0.02f);
+    twinVL += ((float)pwmL * 0.165f - twinVL) * lag;
+    twinVR += ((float)pwmR * 0.165f - twinVR) * lag;
+    float vL = twinVL;
+    float vR = twinVR;
     float omegaRad = (vR - vL) / TRACK_WIDTH_CM;
     float omegaDeg = omegaRad * (180.0f / PI);
     Gyroscope::setMockZRate(omegaDeg);
@@ -211,7 +218,6 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
     uint32_t lastMotionMs = tStart;
     long lastPulses = Odometry::getTotalPulseCount();
 
-    int8_t turnSign = 0;
     while (Hal::millis() - tStart < 5000UL) {
         float currentTheta = Odometry::getTheta();
         int pwmL = 0, pwmR = 0;
@@ -219,7 +225,6 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
             break;
         }
         Motors::setMotor(pwmL, pwmR);
-        turnSign = (pwmR > 0) ? 1 : -1;
 
 #ifdef ARDUINO
         uint32_t now = Hal::millis();
@@ -237,24 +242,6 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
     }
     float thetaStop = Odometry::getTheta();
 
-    // Counter-thrust until the gyro says the spin has died down, so the robot does not coast past
-    uint32_t tBrake = Hal::millis();
-    while (turnSign != 0 && Hal::millis() - tBrake < REM_LAWAN_MAX_MS) {
-        int pwmL = 0, pwmR = 0;
-        if (MotionController::counterBrake(Odometry::getYawRateDps(), turnSign, pwmL, pwmR)) {
-            break;
-        }
-        Motors::setMotor(pwmL, pwmR);
-#ifdef ARDUINO
-        uint32_t now = Hal::millis();
-        if (now - lastStepMs >= 20) {
-            lastStepMs = now;
-            (void)stepCadence(now, lastStepMs, lastMotionMs, lastPulses);
-        }
-#else
-        (void)stepCadence(0, lastStepMs, lastMotionMs, lastPulses);
-#endif
-    }
     Motors::stopMotors();
 
     // Keep integrating the gyro while the robot coasts to a halt, so the reply

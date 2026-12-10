@@ -3,9 +3,18 @@
 #include <cmath>
 #include "../firmware/RobotNavigasiOtonom/Config.h"
 #include "../firmware/RobotNavigasiOtonom/MotionController.h"
+#include "../firmware/RobotNavigasiOtonom/Hal.h"
+#include "../firmware/RobotNavigasiOtonom/Gyroscope.h"
+#include "../firmware/RobotNavigasiOtonom/Odometry.h"
 
 static bool approxEqual(float a, float b, float tol = 0.05f) {
     return std::fabs(a - b) <= tol;
+}
+
+// Make the next rotateTowards() see this gyro yaw rate (deg/s, + = CCW/left)
+static void setYawRate(float dps) {
+    Gyroscope::setMockZRate(dps);
+    Odometry::update(0.0f);
 }
 
 int main() {
@@ -74,24 +83,42 @@ int main() {
         std::cout << "  ✓ Test 1b: rotateTowards() ramps PWM down near the target." << std::endl;
     }
 
-    // Test 1c: counterBrake drives against the turn until the gyro says it has (almost) stopped
+    // Test 1c: rotateTowards predicts the coast from the gyro rate and brakes when it would overshoot
     {
+        Hal::resetMock();
+        Gyroscope::init();
+        Odometry::init();
         int pwmL = 0, pwmR = 0;
-        // Still spinning left (CCW, +rate) after a left turn: drive right to stop it
-        bool done = MotionController::counterBrake(250.0f, +1, pwmL, pwmR);
-        assert(!done);
+        // 20 deg to go but spinning left at 300 deg/s: coast 300^2/(2*DECEL) = 45 deg overshoots -> brake (drive right)
+        setYawRate(300.0f);
+        bool aligned = MotionController::rotateTowards(0.0f, 20.0f, pwmL, pwmR);
+        assert(!aligned);
         assert(pwmL == +PWM_REM_LAWAN && pwmR == -PWM_REM_LAWAN);
-        // Spinning right after a right turn: drive left
-        done = MotionController::counterBrake(-250.0f, -1, pwmL, pwmR);
-        assert(!done);
+        // Same 20 deg, slow spin: keep turning left towards the target
+        setYawRate(30.0f);
+        aligned = MotionController::rotateTowards(0.0f, 20.0f, pwmL, pwmR);
+        assert(!aligned);
+        assert(pwmL < 0 && pwmR > 0);
+        // Inside the tolerance but spinning fast enough to coast out of it: brake
+        setYawRate(-150.0f);
+        aligned = MotionController::rotateTowards(0.0f, -1.0f, pwmL, pwmR);
+        assert(!aligned);
         assert(pwmL == -PWM_REM_LAWAN && pwmR == +PWM_REM_LAWAN);
-        // Slow enough: done, motors off
-        done = MotionController::counterBrake(REM_LAWAN_SELESAI_DPS - 1.0f, +1, pwmL, pwmR);
-        assert(done && pwmL == 0 && pwmR == 0);
-        // Rate already reversed (counter-thrust overdid it): done, never push further
-        done = MotionController::counterBrake(-80.0f, +1, pwmL, pwmR);
-        assert(done && pwmL == 0 && pwmR == 0);
-        std::cout << "  ✓ Test 1c: counterBrake() opposes the turn until the yaw rate settles." << std::endl;
+        // Inside the tolerance and slow: the coast ends inside it -> aligned, motors off
+        setYawRate(29.0f);
+        aligned = MotionController::rotateTowards(0.0f, 1.0f, pwmL, pwmR);
+        assert(aligned && pwmL == 0 && pwmR == 0);
+        // Still 10 deg short but coasting fast enough to glide into the tolerance: cut the motors now
+        setYawRate(135.0f);  // coast = 135^2/2000 ~ 9.1 deg -> ends ~0.9 deg short
+        aligned = MotionController::rotateTowards(0.0f, 10.0f, pwmL, pwmR);
+        assert(aligned && pwmL == 0 && pwmR == 0);
+        // Overshot: target now 10 deg to the right while still spinning left -> push right
+        setYawRate(200.0f);
+        aligned = MotionController::rotateTowards(0.0f, -10.0f, pwmL, pwmR);
+        assert(!aligned);
+        assert(pwmL > 0 && pwmR < 0);
+        setYawRate(0.0f);
+        std::cout << "  ✓ Test 1c: rotateTowards() predicts the coast, brakes on overshoot, cuts power to glide in." << std::endl;
     }
 
     // Test 2: driveTowards - large angle error triggers in-place turn command

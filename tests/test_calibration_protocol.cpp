@@ -272,8 +272,9 @@ int main() {
 
     // !U2:DONE:<thetaStop>:<thetaSettled>:<peakDps>:<satSamples>
     // thetaSettled keeps integrating the gyro while the robot coasts after the
-    // motors stop. The digital twin has no momentum, so the one counter-thrust tick
-    // that ends the turn swings it back by about a tick's worth of rotation.
+    // motors stop. rotateTowards cuts the motors early, where the predicted coast
+    // ends inside the tolerance, so the twin (which has inertia) glides on from
+    // thetaStop and settles within TOL_ORIENTASI_DEG of the target.
     handled = CalibrationService::executeCommand("!STEP:U2:90.0", response, sizeof(response));
     assert(handled);
     assert(strncmp(response, "!U2:DONE:", 9) == 0);
@@ -287,8 +288,8 @@ int main() {
         assert(*p == ':');
         long satSamples = strtol(p + 1, &p, 10);
         assert(*p == '\0');
-        assert(thetaStop > 82.0f && thetaStop < 98.0f);
-        assert(thetaSettled <= thetaStop + 0.5f && thetaSettled > thetaStop - 4.0f);
+        assert(thetaStop > 60.0f && thetaStop <= thetaSettled + 0.5f);
+        assert(std::fabs(thetaSettled - 90.0f) <= TOL_ORIENTASI_DEG + 0.5f);
         assert(peakDps > 0.0f && peakDps < 250.0f);
         assert(satSamples == 0);
     }

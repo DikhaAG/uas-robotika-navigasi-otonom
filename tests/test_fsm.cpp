@@ -143,6 +143,38 @@ int main() {
     assert(NavigationFSM::getLastFailsafe() == FAILSAFE_ENTRAPMENT);
     std::cout << "  ✓ Test 10: Failsafe 4 (Entrapment > 3 escapes) triggered STATE_GAGAL." << std::endl;
 
+    // Test 4c: bypass-lane waypoints need 2 cm, but one the robot coasted past counts as reached
+    {
+        resetAllMocks();
+        NavigationFSM::triggerStart();
+        Hal::advanceTimeMs(2100);
+        NavigationFSM::update();                         // ORIENTASI
+        NavigationFSM::update();                         // MAJU
+        assert(NavigationFSM::getState() == STATE_MAJU);
+        WaypointQueue::injectFront(100.0f, LANE_OFFSET_Y_CM);
+        uint8_t laneIdx = WaypointQueue::getCurrentIndex();
+
+        // 4.2 cm short of the lane point and still ahead (45 deg left): not reached yet
+        Odometry::resetPose(97.0f, LANE_OFFSET_Y_CM - 3.0f, 0.0f);
+        Hal::advanceTimeMs(20);
+        NavigationFSM::update();
+        assert(WaypointQueue::getCurrentIndex() == laneIdx);
+
+        // 3 cm off but already behind the robot (coasted past it): reached, no 180 deg pivot back
+        resetAllMocks();
+        NavigationFSM::triggerStart();
+        Hal::advanceTimeMs(2100);
+        NavigationFSM::update();
+        NavigationFSM::update();
+        WaypointQueue::injectFront(100.0f, LANE_OFFSET_Y_CM);
+        laneIdx = WaypointQueue::getCurrentIndex();
+        Odometry::resetPose(100.5f, LANE_OFFSET_Y_CM - 3.0f, 0.0f);
+        Hal::advanceTimeMs(20);
+        NavigationFSM::update();
+        assert(WaypointQueue::getCurrentIndex() == laneIdx + 1);
+        std::cout << "  ✓ Test 4c: Lane waypoints need 2 cm; a waypoint coasted past counts as reached." << std::endl;
+    }
+
     // Test 11: Telemetry only while navigating, so the Serial Monitor stays readable in IDLE
     resetAllMocks();
     Hal::setMockPin(PIN_BUTTON_START, HIGH);        // INPUT_PULLUP, START wire not touching GND

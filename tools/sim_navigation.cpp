@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
     uint8_t roomNum = 1;
     std::string csvPath = "";
     int maxSteps = 4500; // 90 seconds max (matches TIMEOUT_GLOBAL_MS @ 20ms/step)
-    float tauSec = 0.0f;  // wheel-speed lag (s); 0 = instant stop, see the motor model below
+    float tauSec = 0.08f; // wheel-speed lag (s), see the motor model below
     std::vector<Obstacle> obstacles;
 
     // Parse CLI arguments
@@ -231,13 +231,20 @@ int main(int argc, char** argv) {
     }
 
     const float dt = 0.02f; // 20 ms deterministic step
+    // The HC-SR04 face sits ~11 cm ahead of the wheel axle (tools/blender/layout.py: module
+    // centre at +100 mm, ~18 mm deep), so range from there, not from the axle centre.
+    const float SONAR_OFFSET_CM = 11.0f;
+    // After TIBA/GAGAL keep the physics running this long so a coasting robot settles before
+    // the final pose is scored.
+    const int SETTLE_STEPS = 50;
+    int settleSteps = 0;
     // 0.165 cm/s per PWM on the 2S design pack; a bigger pack spins the wheels faster
     // by exactly the inverse of the firmware's battery compensation scale.
     const float KV = 0.165f / Motors::pwmScaleForBattery(TEGANGAN_BATERAI_V);
     // Wheel speeds follow the PWM command with a first-order lag of --tau seconds (robot +
-    // gearbox inertia). The default 0 keeps the regression baseline (instant stop); the real
-    // robot coasts (untethered U2: ~35 deg after the motors stop), and navigation does not
-    // yet reach every room with --tau 0.04 or more, so use it to test momentum handling.
+    // gearbox inertia), so turns and stops coast like the real robot. A free coast is about
+    // w * tau: the untethered U2 coasted ~35 deg from ~300 deg/s, i.e. tau ~ 0.12 s. The
+    // default 0.08 is the regression baseline; sweep --tau 0.04..0.16 when tuning motion.
     float vLAct = 0.0f;
     float vRAct = 0.0f;
     uint32_t simTimeMs = 0;
@@ -250,11 +257,16 @@ int main(int argc, char** argv) {
 
         NavState currentState = NavigationFSM::getState();
         if (currentState == STATE_TIBA || currentState == STATE_GAGAL) {
-            break;
+            if (++settleSteps > SETTLE_STEPS) {
+                break;
+            }
         }
 
         // 1. Raycast virtual sonar sensor
-        float sonarDist = ArenaPhysics::raycast(x, y, theta, obstacles, roomNum);
+        float headingRad = theta * (PI / 180.0f);
+        float sonarDist = ArenaPhysics::raycast(x + SONAR_OFFSET_CM * cosf(headingRad),
+                                                y + SONAR_OFFSET_CM * sinf(headingRad),
+                                                theta, obstacles, roomNum);
         UltrasonicSonar::setMockDistance(sonarDist);
 
         // 2. Lateral IR wall sensors (within corridor segment)

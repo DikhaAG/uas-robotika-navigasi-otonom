@@ -4,22 +4,37 @@
 
 bool MotionController::rotateTowards(float currentTheta, float targetHeading, int& pwmL, int& pwmR) {
     float err = Odometry::normalizeAngleDeg(targetHeading - currentTheta);
+    float rate = Odometry::getYawRateDps();  // + = spinning left (CCW), the +err direction
 
-    if (fabsf(err) <= TOL_ORIENTASI_DEG) {
+    // Where the robot would stop if the motors were cut now (signed, same sense as err)
+    float coastDeg = rate * fabsf(rate) / (2.0f * DECEL_BEBAS_DPS2);
+    float endErr = err - coastDeg;
+
+    // Done when coasting from here ends inside the tolerance
+    if (fabsf(endErr) <= TOL_ORIENTASI_DEG) {
         pwmL = 0;
         pwmR = 0;
         return true;
     }
 
-    // Slow down linearly inside the slow-down band so the robot does not coast past the target
-    float absErr = fabsf(err);
+    // Coasting would carry it past the target and out of the tolerance: counter-thrust
+    bool overshoot = (err > 0.0f) ? (endErr < -TOL_ORIENTASI_DEG) : (endErr > TOL_ORIENTASI_DEG);
+    if (overshoot) {
+        int8_t spinSign = (rate > 0.0f) ? 1 : -1;
+        pwmL = +PWM_REM_LAWAN * spinSign;  // a left (+) spin is stopped by driving right
+        pwmR = -PWM_REM_LAWAN * spinSign;
+        return false;
+    }
+
+    // Still short of the target: turn towards it, slowing down linearly inside the band
+    float absEnd = fabsf(endErr);
     int pwm = PWM_TURN;
-    if (absErr < SUDUT_PERLAMBATAN_DEG) {
-        float fraction = (absErr - TOL_ORIENTASI_DEG) / (SUDUT_PERLAMBATAN_DEG - TOL_ORIENTASI_DEG);
+    if (absEnd < SUDUT_PERLAMBATAN_DEG) {
+        float fraction = (absEnd - TOL_ORIENTASI_DEG) / (SUDUT_PERLAMBATAN_DEG - TOL_ORIENTASI_DEG);
         pwm = PWM_TURN_MIN + (int)(fraction * (float)(PWM_TURN - PWM_TURN_MIN) + 0.5f);
     }
 
-    if (err > 0.0f) {
+    if (endErr > 0.0f) {
         // Target is counter-clockwise -> turn left
         pwmL = -pwm;
         pwmR = +pwm;
@@ -29,18 +44,6 @@ bool MotionController::rotateTowards(float currentTheta, float targetHeading, in
         pwmR = -pwm;
     }
 
-    return false;
-}
-
-bool MotionController::counterBrake(float yawRateDps, int8_t turnSign, int& pwmL, int& pwmR) {
-    if (yawRateDps * (float)turnSign <= REM_LAWAN_SELESAI_DPS) {
-        pwmL = 0;
-        pwmR = 0;
-        return true;
-    }
-    // Drive the opposite way of the turn: a left turn (+) is stopped by turning right
-    pwmL = +PWM_REM_LAWAN * turnSign;
-    pwmR = -PWM_REM_LAWAN * turnSign;
     return false;
 }
 

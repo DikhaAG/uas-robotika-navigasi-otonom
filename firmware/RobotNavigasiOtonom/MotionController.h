@@ -17,14 +17,6 @@ public:
     /**
      * @brief Compute target heading angle in degrees from current position to target coordinates.
      */
-    /**
-     * Counter-thrust brake after an in-place turn. turnSign is +1 if the turn was to the
-     * left (CCW), -1 if to the right. Returns true (pwm 0) once the yaw rate in the turn
-     * direction is at most REM_LAWAN_SELESAI_DPS (or has reversed); otherwise commands
-     * PWM_REM_LAWAN against the turn.
-     */
-    static bool counterBrake(float yawRateDps, int8_t turnSign, int& pwmL, int& pwmR);
-
     static float computeTargetHeading(float currentX, float currentY, float targetX, float targetY);
 
     /**
@@ -44,11 +36,15 @@ public:
     /**
      * @brief In-place pivot steering towards targetHeading.
      *
-     * Returns true when |targetHeading - currentTheta| <= TOL_ORIENTASI_DEG.
+     * Uses the gyro yaw rate w (Odometry::getYawRateDps) to predict the free coast
+     * w*|w| / (2*DECEL_BEBAS_DPS2). Returns true (motors off) when the robot would coast
+     * to within TOL_ORIENTASI_DEG of targetHeading.
      * Commands pwmL = -pwm, pwmR = +pwm when err > 0 (turn left),
      * and pwmL = +pwm, pwmR = -pwm when err < 0 (turn right), where pwm is PWM_TURN
      * and falls linearly to PWM_TURN_MIN as |err| drops below SUDUT_PERLAMBATAN_DEG.
-     * Commands pwmL = 0, pwmR = 0 when aligned.
+     * The ramp uses the predicted coast end point. When the coast would carry the robot
+     * past the target and out of the tolerance, it brakes instead: PWM_REM_LAWAN against
+     * the spin.
      */
     static bool rotateTowards(float currentTheta, float targetHeading, int& pwmL, int& pwmR);
 };

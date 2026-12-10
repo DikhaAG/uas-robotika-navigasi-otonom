@@ -145,14 +145,16 @@
 // short of the target; it is a 2S-equivalent value like the other PWM constants.
 #define PWM_TURN_MIN         120
 #define SUDUT_PERLAMBATAN_DEG 40.0f
-// After the U2 in-place turn reaches its heading the robot is stopped by counter-thrust:
-// the motors drive the opposite way until the gyro yaw rate falls below
-// REM_LAWAN_SELESAI_DPS or reverses, for at most REM_LAWAN_MAX_MS. An untethered U2
-// coasted ~35 deg from ~300 deg/s with a free stop, and shorting the motors does not
-// brake through the L298N's bipolar switches (~1.7 V drop eats the back-EMF).
+// Every in-place turn (rotateTowards) predicts where the robot would coast to if the
+// motors were cut now: coast = w*|w| / (2*DECEL_BEBAS_DPS2) from the gyro rate w. The
+// turn is done once that end point lies inside TOL_ORIENTASI_DEG (motors off, it coasts
+// in); if it lies past the target the motors brake by counter-thrust at PWM_REM_LAWAN.
+// An untethered U2 coasted ~35 deg from ~300 deg/s with a free stop (~1300 deg/s^2), and
+// shorting the motors does not brake through the L298N's bipolar switches (~1.7 V drop
+// eats the back-EMF). DECEL_BEBAS_DPS2 is set a little low so the coast is over- rather
+// than under-estimated: braking early only costs a slow creep, braking late overshoots.
 #define PWM_REM_LAWAN        140
-#define REM_LAWAN_SELESAI_DPS 30.0f
-#define REM_LAWAN_MAX_MS     300UL
+#define DECEL_BEBAS_DPS2     1000.0f
 #define KP_HEADING           3.0f
 
 // Trimming / balancing kecepatan motor kiri dan kanan jika terdapat deviasi mekanik
