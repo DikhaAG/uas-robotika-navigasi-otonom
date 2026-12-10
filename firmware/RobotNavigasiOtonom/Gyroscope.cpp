@@ -47,10 +47,10 @@ void Gyroscope::init() {
     Wire.write(0x00);
     Wire.endTransmission(true);
 
-    // Set gyro full-scale range to +/- 250 deg/s (GYRO_CONFIG register 0x1B = 0)
+    // Set gyro full-scale range to +/- 500 deg/s (GYRO_CONFIG register 0x1B, see GYRO_CONFIG_FS)
     Wire.beginTransmission(MPU6050_I2C_ADDR);
     Wire.write(0x1B);
-    Wire.write(0x00);
+    Wire.write(GYRO_CONFIG_FS);
     Wire.endTransmission(true);
 #else
     mockGyroZ = 0.0f;
@@ -108,7 +108,7 @@ void Gyroscope::sampleCalibration() {
 #ifdef ARDUINO
     int16_t rawZ = 0;
     if (readRawZ(rawZ)) {
-        gyroCalibSumZ += (float)rawZ / GYRO_SCALE_250DPS;
+        gyroCalibSumZ += (float)rawZ / GYRO_SCALE_LSB_PER_DPS;
         gyroCalibCount++;
     }
 #else
@@ -134,7 +134,7 @@ float Gyroscope::readZRate() {
     return 0.0f;
 #else
     // The mock models the raw chip reading, including the clip at the range rail
-    return rateFromRaw(mockGyroZ * GYRO_SCALE_250DPS) * (float)mountSign;
+    return rateFromRaw(mockGyroZ * GYRO_SCALE_LSB_PER_DPS) * (float)mountSign;
 #endif
 }
 
@@ -148,7 +148,7 @@ float Gyroscope::rateFromRaw(float rawLsb) {
     if (fabsf(rawLsb) >= (float)GYRO_RAW_SATURASI && saturatedSamples < 0xFFFFu) {
         saturatedSamples++;
     }
-    float dps = rawLsb / GYRO_SCALE_250DPS;
+    float dps = rawLsb / GYRO_SCALE_LSB_PER_DPS;
     if (fabsf(dps) > peakRateDps) {
         peakRateDps = fabsf(dps);
     }

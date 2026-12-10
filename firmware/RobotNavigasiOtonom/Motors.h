@@ -10,6 +10,9 @@ public:
     static void init();
     static void setMotor(int pwmLeft, int pwmRight);
     static void stopMotors();
+    // Fast stop: shorts both motors (enable HIGH, both inputs LOW) so they brake instead of
+    // free-wheeling. Follow with stopMotors() once the robot is still.
+    static void brake();
 
     // Direction tracking for single-channel encoders
     // Returns: +1 for forward, -1 for reverse, 0 for stopped

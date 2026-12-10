@@ -74,7 +74,7 @@ void calibrateGyro() {
             uint8_t msb = Wire.read();
             uint8_t lsb = Wire.read();
             int16_t raw = (int16_t)(((uint16_t)msb << 8) | lsb);
-            sum += (float)raw / GYRO_SCALE_250DPS;
+            sum += (float)raw / GYRO_SCALE_LSB_PER_DPS;
         }
         delay(10);
     }
@@ -95,7 +95,7 @@ float readGyroZRate() {
         uint8_t msb = Wire.read();
         uint8_t lsb = Wire.read();
         int16_t raw = (int16_t)(((uint16_t)msb << 8) | lsb);
-        float dps = ((float)raw / GYRO_SCALE_250DPS) - gyroBiasZ;
+        float dps = ((float)raw / GYRO_SCALE_LSB_PER_DPS) - gyroBiasZ;
         return dps * GYRO_SIGN;
     }
     return 0.0f;
@@ -137,7 +137,7 @@ void setup() {
     // Set gyro range +/- 250 dps
     Wire.beginTransmission(MPU6050_I2C_ADDR);
     Wire.write(0x1B);
-    Wire.write(0x00);
+    Wire.write(GYRO_CONFIG_FS);  // +/-500 deg/s, same as the main firmware
     Wire.endTransmission(true);
 
     calibrateGyro();

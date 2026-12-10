@@ -115,10 +115,13 @@
 
 // Gyroscope configuration
 #define MPU6050_I2C_ADDR     0x68
-#define GYRO_SCALE_250DPS    131.0f  // LSB / (deg/s)
-// The +/-250 deg/s range clips at +/-32767 LSB; a raw reading this close to the
-// rail (~244 deg/s) is counted as saturated, i.e. the robot turned faster than
-// the gyro can measure and the integrated heading under-reads.
+// Full-scale range +/-500 deg/s (GYRO_CONFIG FS_SEL = 1). On 3S an untethered U2
+// pivot peaked at the old +/-250 deg/s rail for ~0.2 s, so the heading under-read.
+#define GYRO_CONFIG_FS       0x08
+#define GYRO_SCALE_LSB_PER_DPS 65.5f  // LSB / (deg/s) at +/-500 deg/s
+// The chip clips at +/-32767 LSB; a raw reading this close to the rail (~488 deg/s)
+// is counted as saturated, i.e. the robot turned faster than the gyro can measure
+// and the integrated heading under-reads.
 #define GYRO_RAW_SATURASI    32000
 // After !STEP:U2 stops the motors the robot still coasts; keep integrating the
 // gyro this long so the reply also shows the heading once the robot is still.
@@ -142,6 +145,10 @@
 // short of the target; it is a 2S-equivalent value like the other PWM constants.
 #define PWM_TURN_MIN         120
 #define SUDUT_PERLAMBATAN_DEG 40.0f
+// After an in-place turn reaches its heading the motors are shorted (L298N/L293D fast
+// stop: enable HIGH, both inputs LOW) this long instead of left to free-wheel: an
+// untethered U2 coasted ~35 deg after a free stop at ~250 deg/s.
+#define BRAKE_BELOK_MS       150UL
 #define KP_HEADING           3.0f
 
 // Trimming / balancing kecepatan motor kiri dan kanan jika terdapat deviasi mekanik

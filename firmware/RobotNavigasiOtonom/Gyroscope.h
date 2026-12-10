@@ -16,7 +16,7 @@ public:
     static float getBias();
 
     // Turn-rate statistics since the last resetStats(): samples clipped at the
-    // +/-250 deg/s rail and the largest |rate| seen (before bias), in deg/s
+    // +/-500 deg/s rail and the largest |rate| seen (before bias), in deg/s
     static void resetStats();
     static uint16_t getSaturatedSamples();
     static float getPeakRateDps();

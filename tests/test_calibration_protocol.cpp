@@ -125,6 +125,8 @@ int main() {
     handled = CalibrationService::executeCommand("!STEP:U2:90.0", response, sizeof(response));
     assert(handled);
     assert(strncmp(response, "!U2:DONE:", 9) == 0);
+    // The turn ends braked, then the motors are released before the reply
+    assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
 
     // !STEP:U3 -> !U3:DONE:<pL>:<pR>:<maxHeadingError> (simulates 150 cm straight line cruise)
     handled = CalibrationService::executeCommand("!STEP:U3", response, sizeof(response));

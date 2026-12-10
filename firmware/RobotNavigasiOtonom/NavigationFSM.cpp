@@ -23,6 +23,9 @@ static long lastStallCheckPulses = 0;
 static bool finalTelemetrySent = false; // TIBA/GAGAL report their final pose once
 uint8_t NavigationFSM::escapeRetries = 0;
 float NavigationFSM::reverseStartDistCm = 0.0f;
+bool NavigationFSM::orientasiPivoted = false;
+bool NavigationFSM::orientasiBraking = false;
+uint32_t NavigationFSM::orientasiBrakeStartMs = 0;
 
 const char* NavigationFSM::getStateName(NavState state) {
     switch (state) {
@@ -41,6 +44,8 @@ const char* NavigationFSM::getStateName(NavState state) {
 void NavigationFSM::transitionTo(NavState newState) {
     currentState = newState;
     stateEnterTimeMs = Hal::millis();
+    orientasiPivoted = false;
+    orientasiBraking = false;
     finalTelemetrySent = false;
 
     char buf[40];
@@ -281,13 +286,20 @@ void NavigationFSM::update() {
             float targetHeading = MotionController::computeTargetHeading(pose.x, pose.y, target.x, target.y);
 
             int pwmL = 0, pwmR = 0;
-            if (MotionController::rotateTowards(pose.theta, targetHeading, pwmL, pwmR)) {
+            if (!MotionController::rotateTowards(pose.theta, targetHeading, pwmL, pwmR)) {
+                Motors::setMotor(pwmL, pwmR);
+                orientasiPivoted = true;
+                orientasiBraking = false;
+            } else if (orientasiPivoted && !orientasiBraking) {
+                // Short the motors so the pivot stops on the heading instead of coasting past it
+                Motors::brake();
+                orientasiBraking = true;
+                orientasiBrakeStartMs = now;
+            } else if (!orientasiPivoted || now - orientasiBrakeStartMs >= BRAKE_BELOK_MS) {
                 Motors::stopMotors();
                 lastMotionTimestampMs = now;
                 lastMotionDistanceCm = Odometry::getDistanceMoved();
                 transitionTo(STATE_MAJU);
-            } else {
-                Motors::setMotor(pwmL, pwmR);
             }
             break;
         }

@@ -135,6 +135,17 @@ void Motors::stopMotors() {
     arahKanan = 0;
 }
 
+void Motors::brake() {
+    Hal::digitalWrite(PIN_IN1, LOW);
+    Hal::digitalWrite(PIN_IN2, LOW);
+    Hal::digitalWrite(PIN_IN3, LOW);
+    Hal::digitalWrite(PIN_IN4, LOW);
+    Hal::setPwm(PIN_ENA, 255);
+    Hal::setPwm(PIN_ENB, 255);
+    arahKiri = 0;
+    arahKanan = 0;
+}
+
 int Motors::getDirectionLeft() {
     return arahKiri;
 }

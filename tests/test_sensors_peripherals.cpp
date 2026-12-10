@@ -40,21 +40,25 @@ void test_gyroscope() {
     Gyroscope::setMockZRate(35.5f);
     assert(approxEqual(Gyroscope::readZRate(), 35.5f));
 
-    // Saturation: at the +/-250 deg/s range the chip clips at +/-32767 LSB, so a
-    // faster turn reads as ~250 deg/s. Clipped samples and the peak rate are
-    // tracked so !STEP:U2 can tell a clipped gyro from momentum overshoot.
-    const float railDps = 32767.0f / GYRO_SCALE_250DPS;
+    // Saturation: the chip clips at +/-32767 LSB, i.e. ~500 deg/s at the +/-500 deg/s
+    // range (the old +/-250 range clipped real 3S turns). Clipped samples and the peak
+    // rate are tracked so !STEP:U2 can tell a clipped gyro from momentum overshoot.
+    const float railDps = 32767.0f / GYRO_SCALE_LSB_PER_DPS;
+    const float negRailDps = 32768.0f / GYRO_SCALE_LSB_PER_DPS;  // int16 clips one LSB further below zero
+    assert(railDps > 490.0f);
+    Gyroscope::setMockZRate(300.0f);  // a fast 3S turn no longer clips
+    assert(approxEqual(Gyroscope::readZRate(), 300.0f));
     Gyroscope::resetStats();
     assert(Gyroscope::getSaturatedSamples() == 0);
     assert(approxEqual(Gyroscope::getPeakRateDps(), 0.0f));
-    Gyroscope::setMockZRate(400.0f);
+    Gyroscope::setMockZRate(600.0f);
     assert(approxEqual(Gyroscope::readZRate(), railDps));
-    Gyroscope::setMockZRate(-400.0f);
-    assert(approxEqual(Gyroscope::readZRate(), -railDps));
+    Gyroscope::setMockZRate(-600.0f);
+    assert(approxEqual(Gyroscope::readZRate(), -negRailDps));
     Gyroscope::setMockZRate(100.0f);
     assert(approxEqual(Gyroscope::readZRate(), 100.0f));
     assert(Gyroscope::getSaturatedSamples() == 2);
-    assert(approxEqual(Gyroscope::getPeakRateDps(), railDps));
+    assert(approxEqual(Gyroscope::getPeakRateDps(), negRailDps));
     Gyroscope::resetStats();
     assert(Gyroscope::getSaturatedSamples() == 0);
     assert(approxEqual(Gyroscope::getPeakRateDps(), 0.0f));

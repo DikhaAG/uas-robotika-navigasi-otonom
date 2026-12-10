@@ -215,7 +215,6 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
         float currentTheta = Odometry::getTheta();
         int pwmL = 0, pwmR = 0;
         if (MotionController::rotateTowards(currentTheta, targetAngle, pwmL, pwmR)) {
-            Motors::stopMotors();
             break;
         }
         Motors::setMotor(pwmL, pwmR);
@@ -234,14 +233,19 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
         }
 #endif
     }
-    Motors::stopMotors();
+    Motors::brake();  // short the motors so the robot stops instead of coasting
     float thetaStop = Odometry::getTheta();
 
     // Keep integrating the gyro while the robot coasts to a halt, so the reply
     // separates rotation after the stop (momentum) from a gyro that under-reads
     uint32_t tStop = Hal::millis();
     lastStepMs = tStop;
+    bool braking = true;
     while (Hal::millis() - tStop < U2_SETTLE_MS) {
+        if (braking && Hal::millis() - tStop >= BRAKE_BELOK_MS) {
+            Motors::stopMotors();
+            braking = false;
+        }
 #ifdef ARDUINO
         uint32_t now = Hal::millis();
         if (now - lastStepMs >= 20) {
@@ -252,6 +256,7 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
         (void)stepCadence(0, lastStepMs, lastMotionMs, lastPulses);
 #endif
     }
+    Motors::stopMotors();
     float thetaSettled = Odometry::getTheta();
 
     if (response != NULL && responseSize > 0) {

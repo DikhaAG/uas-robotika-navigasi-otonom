@@ -136,6 +136,18 @@ int main() {
     Motors::stopMotors();
     std::cout << "  ✓ Test 10: Compensation with trim and clamping passed." << std::endl;
 
+    // Test 11: brake() shorts both motors (L298N/L293D fast stop: enable HIGH, both inputs LOW)
+    Motors::setMotor(-140, 140);
+    Motors::brake();
+    assert(Hal::getPwm(PIN_ENA) == 255);
+    assert(Hal::getPwm(PIN_ENB) == 255);
+    assert(Hal::getPin(PIN_IN1) == 0 && Hal::getPin(PIN_IN2) == 0);
+    assert(Hal::getPin(PIN_IN3) == 0 && Hal::getPin(PIN_IN4) == 0);
+    assert(Motors::getDirectionLeft() == 0 && Motors::getDirectionRight() == 0);
+    Motors::stopMotors();
+    assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
+    std::cout << "  ✓ Test 11: brake() shorts both motors for a fast stop." << std::endl;
+
     std::cout << "[TDD] ALL test_motors passed successfully!" << std::endl;
     return 0;
 }
