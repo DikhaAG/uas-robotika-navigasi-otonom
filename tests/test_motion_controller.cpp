@@ -74,6 +74,26 @@ int main() {
         std::cout << "  ✓ Test 1b: rotateTowards() ramps PWM down near the target." << std::endl;
     }
 
+    // Test 1c: counterBrake drives against the turn until the gyro says it has (almost) stopped
+    {
+        int pwmL = 0, pwmR = 0;
+        // Still spinning left (CCW, +rate) after a left turn: drive right to stop it
+        bool done = MotionController::counterBrake(250.0f, +1, pwmL, pwmR);
+        assert(!done);
+        assert(pwmL == +PWM_REM_LAWAN && pwmR == -PWM_REM_LAWAN);
+        // Spinning right after a right turn: drive left
+        done = MotionController::counterBrake(-250.0f, -1, pwmL, pwmR);
+        assert(!done);
+        assert(pwmL == -PWM_REM_LAWAN && pwmR == +PWM_REM_LAWAN);
+        // Slow enough: done, motors off
+        done = MotionController::counterBrake(REM_LAWAN_SELESAI_DPS - 1.0f, +1, pwmL, pwmR);
+        assert(done && pwmL == 0 && pwmR == 0);
+        // Rate already reversed (counter-thrust overdid it): done, never push further
+        done = MotionController::counterBrake(-80.0f, +1, pwmL, pwmR);
+        assert(done && pwmL == 0 && pwmR == 0);
+        std::cout << "  ✓ Test 1c: counterBrake() opposes the turn until the yaw rate settles." << std::endl;
+    }
+
     // Test 2: driveTowards - large angle error triggers in-place turn command
     {
         // Robot at (0, 0, theta=0), target directly left at (0, 50) -> target angle = 90 deg (> AMBANG_BELOK_DEG 25 deg)

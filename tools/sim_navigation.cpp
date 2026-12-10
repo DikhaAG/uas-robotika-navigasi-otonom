@@ -168,6 +168,7 @@ int main(int argc, char** argv) {
     uint8_t roomNum = 1;
     std::string csvPath = "";
     int maxSteps = 4500; // 90 seconds max (matches TIMEOUT_GLOBAL_MS @ 20ms/step)
+    float tauSec = 0.0f;  // wheel-speed lag (s); 0 = instant stop, see the motor model below
     std::vector<Obstacle> obstacles;
 
     // Parse CLI arguments
@@ -179,6 +180,8 @@ int main(int argc, char** argv) {
             csvPath = argv[++i];
         } else if (arg == "--max-steps" && i + 1 < argc) {
             maxSteps = std::atoi(argv[++i]);
+        } else if (arg == "--tau" && i + 1 < argc) {
+            tauSec = (float)std::atof(argv[++i]);
         } else if ((arg == "--obstacle" || arg == "--obs") && i + 1 < argc) {
             std::string obsStr = argv[++i];
             std::stringstream ss(obsStr);
@@ -231,6 +234,12 @@ int main(int argc, char** argv) {
     // 0.165 cm/s per PWM on the 2S design pack; a bigger pack spins the wheels faster
     // by exactly the inverse of the firmware's battery compensation scale.
     const float KV = 0.165f / Motors::pwmScaleForBattery(TEGANGAN_BATERAI_V);
+    // Wheel speeds follow the PWM command with a first-order lag of --tau seconds (robot +
+    // gearbox inertia). The default 0 keeps the regression baseline (instant stop); the real
+    // robot coasts (untethered U2: ~35 deg after the motors stop), and navigation does not
+    // yet reach every room with --tau 0.04 or more, so use it to test momentum handling.
+    float vLAct = 0.0f;
+    float vRAct = 0.0f;
     uint32_t simTimeMs = 0;
     int steps = 0;
 
@@ -269,8 +278,13 @@ int main(int argc, char** argv) {
         int pwmL = (int)Hal::getPwm(PIN_ENA) * dirL;
         int pwmR = (int)Hal::getPwm(PIN_ENB) * dirR;
 
-        float vL = (float)pwmL * KV;
-        float vR = (float)pwmR * KV;
+        float vLCmd = (float)pwmL * KV;
+        float vRCmd = (float)pwmR * KV;
+        float lag = dt / (tauSec + dt);
+        vLAct += (vLCmd - vLAct) * lag;
+        vRAct += (vRCmd - vRAct) * lag;
+        float vL = vLAct;
+        float vR = vRAct;
 
         float v = (vL + vR) / 2.0f;
         float omegaRad = (vR - vL) / TRACK_WIDTH_CM;

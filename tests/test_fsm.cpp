@@ -143,26 +143,6 @@ int main() {
     assert(NavigationFSM::getLastFailsafe() == FAILSAFE_ENTRAPMENT);
     std::cout << "  ✓ Test 10: Failsafe 4 (Entrapment > 3 escapes) triggered STATE_GAGAL." << std::endl;
 
-    // Test 4b: after an actual pivot ORIENTASI brakes for BRAKE_BELOK_MS before driving on
-    resetAllMocks();
-    NavigationFSM::triggerStart();
-    Hal::advanceTimeMs(2100);
-    NavigationFSM::update();                    // KALIBRASI -> ORIENTASI, pose reset to 0
-    Odometry::resetPose(0.0f, 0.0f, 40.0f);     // facing 40 deg left of WP1: must pivot right
-    NavigationFSM::update();
-    assert(NavigationFSM::getState() == STATE_ORIENTASI);
-    assert(Motors::getDirectionLeft() == 1 && Motors::getDirectionRight() == -1);
-    Odometry::resetPose(0.0f, 0.0f, 1.0f);      // now aligned: brake instead of coasting
-    Hal::advanceTimeMs(20);
-    NavigationFSM::update();
-    assert(NavigationFSM::getState() == STATE_ORIENTASI);
-    assert(Hal::getPwm(PIN_ENA) == 255 && Hal::getPwm(PIN_ENB) == 255);
-    assert(Motors::getDirectionLeft() == 0 && Motors::getDirectionRight() == 0);
-    Hal::advanceTimeMs(BRAKE_BELOK_MS);
-    NavigationFSM::update();
-    assert(NavigationFSM::getState() == STATE_MAJU);
-    std::cout << "  ✓ Test 4b: ORIENTASI brakes after a pivot, then MAJU." << std::endl;
-
     // Test 11: Telemetry only while navigating, so the Serial Monitor stays readable in IDLE
     resetAllMocks();
     Hal::setMockPin(PIN_BUTTON_START, HIGH);        // INPUT_PULLUP, START wire not touching GND

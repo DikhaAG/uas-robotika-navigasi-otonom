@@ -24,6 +24,8 @@ public:
     static float getTheta();
     static Pose getPose();
     static float getDistanceMoved();
+    // Gyro yaw rate (deg/s, + = CCW/left) read by the last update()
+    static float getYawRateDps();
     static long getTotalPulseCount();
     static long getPulsaKiri();
     static long getPulsaKanan();
@@ -45,6 +47,7 @@ public:
 private:
     static Pose currentPose;
     static float totalDistanceMoved;
+    static float lastYawRateDps;
     static float wheelDiameterMm;
     static float cmPerPulse;
 

@@ -125,7 +125,7 @@ int main() {
     handled = CalibrationService::executeCommand("!STEP:U2:90.0", response, sizeof(response));
     assert(handled);
     assert(strncmp(response, "!U2:DONE:", 9) == 0);
-    // The turn ends braked, then the motors are released before the reply
+    // The turn ends with a counter-thrust brake, then the motors are off before the reply
     assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
 
     // !STEP:U3 -> !U3:DONE:<pL>:<pR>:<maxHeadingError> (simulates 150 cm straight line cruise)
@@ -272,7 +272,8 @@ int main() {
 
     // !U2:DONE:<thetaStop>:<thetaSettled>:<peakDps>:<satSamples>
     // thetaSettled keeps integrating the gyro while the robot coasts after the
-    // motors stop; the digital twin has no momentum, so it equals thetaStop.
+    // motors stop. The digital twin has no momentum, so the one counter-thrust tick
+    // that ends the turn swings it back by about a tick's worth of rotation.
     handled = CalibrationService::executeCommand("!STEP:U2:90.0", response, sizeof(response));
     assert(handled);
     assert(strncmp(response, "!U2:DONE:", 9) == 0);
@@ -287,7 +288,7 @@ int main() {
         long satSamples = strtol(p + 1, &p, 10);
         assert(*p == '\0');
         assert(thetaStop > 82.0f && thetaStop < 98.0f);
-        assert(approxEqual(thetaSettled, thetaStop, 0.5f));
+        assert(thetaSettled <= thetaStop + 0.5f && thetaSettled > thetaStop - 4.0f);
         assert(peakDps > 0.0f && peakDps < 250.0f);
         assert(satSamples == 0);
     }

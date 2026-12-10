@@ -17,6 +17,14 @@ public:
     /**
      * @brief Compute target heading angle in degrees from current position to target coordinates.
      */
+    /**
+     * Counter-thrust brake after an in-place turn. turnSign is +1 if the turn was to the
+     * left (CCW), -1 if to the right. Returns true (pwm 0) once the yaw rate in the turn
+     * direction is at most REM_LAWAN_SELESAI_DPS (or has reversed); otherwise commands
+     * PWM_REM_LAWAN against the turn.
+     */
+    static bool counterBrake(float yawRateDps, int8_t turnSign, int& pwmL, int& pwmR);
+
     static float computeTargetHeading(float currentX, float currentY, float targetX, float targetY);
 
     /**

@@ -211,6 +211,7 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
     uint32_t lastMotionMs = tStart;
     long lastPulses = Odometry::getTotalPulseCount();
 
+    int8_t turnSign = 0;
     while (Hal::millis() - tStart < 5000UL) {
         float currentTheta = Odometry::getTheta();
         int pwmL = 0, pwmR = 0;
@@ -218,6 +219,7 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
             break;
         }
         Motors::setMotor(pwmL, pwmR);
+        turnSign = (pwmR > 0) ? 1 : -1;
 
 #ifdef ARDUINO
         uint32_t now = Hal::millis();
@@ -233,19 +235,16 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
         }
 #endif
     }
-    Motors::brake();  // short the motors so the robot stops instead of coasting
     float thetaStop = Odometry::getTheta();
 
-    // Keep integrating the gyro while the robot coasts to a halt, so the reply
-    // separates rotation after the stop (momentum) from a gyro that under-reads
-    uint32_t tStop = Hal::millis();
-    lastStepMs = tStop;
-    bool braking = true;
-    while (Hal::millis() - tStop < U2_SETTLE_MS) {
-        if (braking && Hal::millis() - tStop >= BRAKE_BELOK_MS) {
-            Motors::stopMotors();
-            braking = false;
+    // Counter-thrust until the gyro says the spin has died down, so the robot does not coast past
+    uint32_t tBrake = Hal::millis();
+    while (turnSign != 0 && Hal::millis() - tBrake < REM_LAWAN_MAX_MS) {
+        int pwmL = 0, pwmR = 0;
+        if (MotionController::counterBrake(Odometry::getYawRateDps(), turnSign, pwmL, pwmR)) {
+            break;
         }
+        Motors::setMotor(pwmL, pwmR);
 #ifdef ARDUINO
         uint32_t now = Hal::millis();
         if (now - lastStepMs >= 20) {
@@ -257,6 +256,22 @@ bool CalibrationService::handleStepU2(const char* args, char* response, size_t r
 #endif
     }
     Motors::stopMotors();
+
+    // Keep integrating the gyro while the robot coasts to a halt, so the reply
+    // separates rotation after the stop (momentum) from a gyro that under-reads
+    uint32_t tStop = Hal::millis();
+    lastStepMs = tStop;
+    while (Hal::millis() - tStop < U2_SETTLE_MS) {
+#ifdef ARDUINO
+        uint32_t now = Hal::millis();
+        if (now - lastStepMs >= 20) {
+            lastStepMs = now;
+            (void)stepCadence(now, lastStepMs, lastMotionMs, lastPulses);
+        }
+#else
+        (void)stepCadence(0, lastStepMs, lastMotionMs, lastPulses);
+#endif
+    }
     float thetaSettled = Odometry::getTheta();
 
     if (response != NULL && responseSize > 0) {

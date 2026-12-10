@@ -60,11 +60,6 @@ private:
     static uint8_t escapeRetries;
     static float reverseStartDistCm;
 
-    // ORIENTASI braking: set once the robot actually pivoted, then brake BRAKE_BELOK_MS
-    static bool orientasiPivoted;
-    static bool orientasiBraking;
-    static uint32_t orientasiBrakeStartMs;
-
     static void transitionTo(NavState newState);
     static bool checkFailsafes(const Pose& pose);
     static void streamTelemetry(const Pose& pose);

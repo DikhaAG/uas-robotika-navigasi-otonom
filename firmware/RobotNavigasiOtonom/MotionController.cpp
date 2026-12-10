@@ -32,6 +32,18 @@ bool MotionController::rotateTowards(float currentTheta, float targetHeading, in
     return false;
 }
 
+bool MotionController::counterBrake(float yawRateDps, int8_t turnSign, int& pwmL, int& pwmR) {
+    if (yawRateDps * (float)turnSign <= REM_LAWAN_SELESAI_DPS) {
+        pwmL = 0;
+        pwmR = 0;
+        return true;
+    }
+    // Drive the opposite way of the turn: a left turn (+) is stopped by turning right
+    pwmL = +PWM_REM_LAWAN * turnSign;
+    pwmR = -PWM_REM_LAWAN * turnSign;
+    return false;
+}
+
 float MotionController::computeTargetHeading(float currentX, float currentY, float targetX, float targetY) {
     float dx = targetX - currentX;
     float dy = targetY - currentY;

@@ -142,6 +142,15 @@ int main() {
         std::cout << "  ✓ Test 8: Encoder glitch filter (PWM spikes rejected, real slots counted) passed." << std::endl;
     }
 
+    // Test 9: the last gyro yaw rate is kept for the turn brake (no extra I2C read)
+    Hal::resetMock();
+    Gyroscope::init();
+    Odometry::init();
+    Gyroscope::setMockZRate(-120.0f);
+    Odometry::update(0.02f);
+    assert(std::fabs(Odometry::getYawRateDps() - (-120.0f)) < 0.05f);
+    std::cout << "  ✓ Test 9: getYawRateDps() returns the last integrated gyro rate." << std::endl;
+
     std::cout << "[TDD] ALL test_odometry passed successfully!" << std::endl;
     return 0;
 }

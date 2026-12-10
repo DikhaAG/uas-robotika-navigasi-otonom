@@ -4,6 +4,7 @@
 
 Pose Odometry::currentPose = {0.0f, 0.0f, 0.0f};
 float Odometry::totalDistanceMoved = 0.0f;
+float Odometry::lastYawRateDps = 0.0f;
 float Odometry::wheelDiameterMm = DIAMETER_RODA_MM;
 float Odometry::cmPerPulse = CM_PER_PULSA;
 
@@ -16,6 +17,7 @@ long Odometry::lastPulsaKiri = 0;
 long Odometry::lastPulsaKanan = 0;
 
 void Odometry::init() {
+    lastYawRateDps = 0.0f;
     Hal::pinMode(PIN_ENC_KIRI, INPUT);
     Hal::pinMode(PIN_ENC_KANAN, INPUT);
 
@@ -107,6 +109,7 @@ void Odometry::update(float dt_sec) {
     totalDistanceMoved += (d >= 0.0f ? d : -d);
 
     float gyroRateZ = Gyroscope::readZRate();
+    lastYawRateDps = gyroRateZ;
     float dTheta = gyroRateZ * dt_sec;
 
     // Midpoint heading formulation (Spec 8)
@@ -132,6 +135,10 @@ float Odometry::getTheta() {
 
 Pose Odometry::getPose() {
     return currentPose;
+}
+
+float Odometry::getYawRateDps() {
+    return lastYawRateDps;
 }
 
 float Odometry::getDistanceMoved() {

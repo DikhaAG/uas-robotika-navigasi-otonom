@@ -145,10 +145,14 @@
 // short of the target; it is a 2S-equivalent value like the other PWM constants.
 #define PWM_TURN_MIN         120
 #define SUDUT_PERLAMBATAN_DEG 40.0f
-// After an in-place turn reaches its heading the motors are shorted (L298N/L293D fast
-// stop: enable HIGH, both inputs LOW) this long instead of left to free-wheel: an
-// untethered U2 coasted ~35 deg after a free stop at ~250 deg/s.
-#define BRAKE_BELOK_MS       150UL
+// After the U2 in-place turn reaches its heading the robot is stopped by counter-thrust:
+// the motors drive the opposite way until the gyro yaw rate falls below
+// REM_LAWAN_SELESAI_DPS or reverses, for at most REM_LAWAN_MAX_MS. An untethered U2
+// coasted ~35 deg from ~300 deg/s with a free stop, and shorting the motors does not
+// brake through the L298N's bipolar switches (~1.7 V drop eats the back-EMF).
+#define PWM_REM_LAWAN        140
+#define REM_LAWAN_SELESAI_DPS 30.0f
+#define REM_LAWAN_MAX_MS     300UL
 #define KP_HEADING           3.0f
 
 // Trimming / balancing kecepatan motor kiri dan kanan jika terdapat deviasi mekanik
