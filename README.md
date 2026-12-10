@@ -523,7 +523,7 @@ Jika Bluetooth laptop bermasalah (di macOS, HC-05 sering hanya bisa dibuka **sek
 |---|---|---|---|---|---|---|---|---|
 | Galat sudut | 1,9° | 2,9° | 3,8° | **5,0°** | 7,6° | 9,5° | 18,4° | 45° |
 
-4. **Lulus** bila galat ≤ 5°. `thetaDeg` di balasan wajar bernilai 82–98: firmware menghentikan motor begitu sudut masuk ±8° dari target (`TOL_ORIENTASI_DEG`).
+4. **Lulus** bila galat ≤ 5°. `stop` di balasan wajar bernilai 86–94: firmware memperlambat putaran mulai 40° sebelum target (`SUDUT_PERLAMBATAN_DEG`, PWM turun dari `PWM_TURN` 140 ke `PWM_TURN_MIN` 120) lalu menghentikan motor begitu sudut masuk ±4° dari target (`TOL_ORIENTASI_DEG`). Jika robot **berhenti sebelum target** karena roda tidak kuat berputar pelan (`stop` jauh di bawah 86), naikkan `PWM_TURN_MIN` di `Config.h` lalu upload ulang.
 
 **Jika U2 gagal:**
 - **Robot berputar terus atau ke kanan** → tanda gyro salah: balik `gyroSign` lewat `!CALIB:WRITE`.
@@ -540,10 +540,10 @@ Dengan firmware lama (balasan hanya satu angka), bedakan kedua penyebab memakai 
 
 | Hasil | Penyebab | Akibat & perbaikan |
 |---|---|---|
-| Kelebihan **tetap** (mis. selalu ±45°: 45 → ±90, 135 → ±180) | **Momentum:** motor diputar dengan PWM tetap (`PWM_TURN` 140) tanpa melambat; setelah motor dimatikan robot masih berputar dan putaran itu tidak tercatat di U2 | Navigasi tetap bisa berjalan karena gyro terus membaca dan FSM berbelok balik. Perbaikan tuntas (melambat menjelang target/turunkan `PWM_TURN`) **butuh upload firmware** |
+| Kelebihan **tetap** (mis. selalu ±45°: 45 → ±90, 135 → ±180) | **Momentum:** robot masih berputar setelah motor dimatikan | Firmware lama memutar dengan PWM tetap (`PWM_TURN` 140) tanpa melambat. Firmware sekarang melambat menjelang target; jika masih kebablasan, turunkan `PWM_TURN_MIN` atau perbesar `SUDUT_PERLAMBATAN_DEG` di `Config.h` lalu upload ulang |
 | Kelebihan **sebanding** target (mis. ±56 %: 45 → ±70, 135 → ±210) | **Gyro membaca terlalu kecil**, mis. putaran lebih cepat dari batas ukur ±250°/detik (`GYRO_SCALE_250DPS`) | Semua sudut navigasi ikut salah. **Butuh upload firmware** (rentang gyro lebih besar atau putaran lebih lambat) |
 
-> Lewat `!CALIB:WRITE` hanya diameter, trim, bias gyro, arah motor, dan `gyroSign` yang dapat diubah. Kecepatan putar, perlambatan menjelang target, dan rentang ukur gyro ada di firmware (`Config.h`/`MotionController.cpp`). *Status robot proyek ini (Desember 2026): target 90° menghasilkan ±135° (`!U2:DONE:86.35`, firmware lama); diagnosis memakai balasan 4 angka sedang berjalan.*
+> Lewat `!CALIB:WRITE` hanya diameter, trim, bias gyro, arah motor, dan `gyroSign` yang dapat diubah. Kecepatan putar, perlambatan menjelang target, dan rentang ukur gyro ada di firmware (`Config.h`/`MotionController.cpp`). *Status robot proyek ini (Desember 2026): balasan 4 angka membuktikan penyebabnya momentum, bukan gyro: `!U2:DONE:85.95:98.44:210.2:0` (tidak jenuh, puncak 210 °/detik) dengan sudut nyata sedikit di atas 90°, cocok dengan `diam` 98,4° — robot meluncur ±12° setelah motor mati. Perbaikannya perlambatan menjelang target di `MotionController::rotateTowards()`.*
 
 ##### F. U3: Jalan Lurus 150 cm Berpandu Gyro
 1. Tempel selotip lurus sepanjang ±170 cm dari as roda searah hadap robot (garis acuan), lalu kirim `!STEP:U3`.

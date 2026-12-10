@@ -11,14 +11,22 @@ bool MotionController::rotateTowards(float currentTheta, float targetHeading, in
         return true;
     }
 
+    // Slow down linearly inside the slow-down band so the robot does not coast past the target
+    float absErr = fabsf(err);
+    int pwm = PWM_TURN;
+    if (absErr < SUDUT_PERLAMBATAN_DEG) {
+        float fraction = (absErr - TOL_ORIENTASI_DEG) / (SUDUT_PERLAMBATAN_DEG - TOL_ORIENTASI_DEG);
+        pwm = PWM_TURN_MIN + (int)(fraction * (float)(PWM_TURN - PWM_TURN_MIN) + 0.5f);
+    }
+
     if (err > 0.0f) {
         // Target is counter-clockwise -> turn left
-        pwmL = -PWM_TURN;
-        pwmR = +PWM_TURN;
+        pwmL = -pwm;
+        pwmR = +pwm;
     } else {
         // Target is clockwise -> turn right
-        pwmL = +PWM_TURN;
-        pwmR = -PWM_TURN;
+        pwmL = +pwm;
+        pwmR = -pwm;
     }
 
     return false;

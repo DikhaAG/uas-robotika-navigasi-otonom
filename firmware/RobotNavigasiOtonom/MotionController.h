@@ -37,8 +37,9 @@ public:
      * @brief In-place pivot steering towards targetHeading.
      *
      * Returns true when |targetHeading - currentTheta| <= TOL_ORIENTASI_DEG.
-     * Commands pwmL = -PWM_TURN, pwmR = +PWM_TURN when err > 0 (turn left),
-     * and pwmL = +PWM_TURN, pwmR = -PWM_TURN when err < 0 (turn right).
+     * Commands pwmL = -pwm, pwmR = +pwm when err > 0 (turn left),
+     * and pwmL = +pwm, pwmR = -pwm when err < 0 (turn right), where pwm is PWM_TURN
+     * and falls linearly to PWM_TURN_MIN as |err| drops below SUDUT_PERLAMBATAN_DEG.
      * Commands pwmL = 0, pwmR = 0 when aligned.
      */
     static bool rotateTowards(float currentTheta, float targetHeading, int& pwmL, int& pwmR);

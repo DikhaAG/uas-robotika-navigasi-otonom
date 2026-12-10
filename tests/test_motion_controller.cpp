@@ -26,7 +26,7 @@ int main() {
         assert(pwmL == +PWM_TURN);
         assert(pwmR == -PWM_TURN);
 
-        // Robot facing 42 deg, target is 45 deg (|err| = 3 deg <= TOL_ORIENTASI_DEG 8 deg)
+        // Robot facing 42 deg, target is 45 deg (|err| = 3 deg <= TOL_ORIENTASI_DEG 4 deg)
         aligned = MotionController::rotateTowards(42.0f, 45.0f, pwmL, pwmR);
         assert(aligned);
         assert(pwmL == 0);
@@ -40,6 +40,38 @@ int main() {
         float headingSouth = MotionController::computeTargetHeading(0.0f, 0.0f, 0.0f, -100.0f);
         assert(approxEqual(headingSouth, -90.0f));
         std::cout << "  ✓ Test 1: rotateTowards() and computeTargetHeading() verified." << std::endl;
+    }
+
+    // Test 1b: rotateTowards slows down near the target so the robot does not coast past it
+    {
+        int pwmL = 0, pwmR = 0;
+        // At the start of the slow-down band the full turn PWM is still applied
+        bool aligned = MotionController::rotateTowards(0.0f, SUDUT_PERLAMBATAN_DEG, pwmL, pwmR);
+        assert(!aligned);
+        assert(pwmR == PWM_TURN);
+
+        // Just outside the tolerance the PWM has dropped to the stiction-safe minimum
+        aligned = MotionController::rotateTowards(0.0f, TOL_ORIENTASI_DEG + 0.01f, pwmL, pwmR);
+        assert(!aligned);
+        assert(pwmR == PWM_TURN_MIN);
+        assert(pwmL == -PWM_TURN_MIN);
+
+        // Turning right uses the same magnitude with mirrored signs
+        aligned = MotionController::rotateTowards(0.0f, -(TOL_ORIENTASI_DEG + 0.01f), pwmL, pwmR);
+        assert(!aligned);
+        assert(pwmL == PWM_TURN_MIN);
+        assert(pwmR == -PWM_TURN_MIN);
+
+        // Inside the band the PWM falls monotonically as the error shrinks, never below the minimum
+        int previous = PWM_TURN;
+        for (float err = SUDUT_PERLAMBATAN_DEG; err > TOL_ORIENTASI_DEG; err -= 1.0f) {
+            MotionController::rotateTowards(0.0f, err, pwmL, pwmR);
+            assert(pwmR <= previous);
+            assert(pwmR >= PWM_TURN_MIN);
+            assert(pwmL == -pwmR);
+            previous = pwmR;
+        }
+        std::cout << "  ✓ Test 1b: rotateTowards() ramps PWM down near the target." << std::endl;
     }
 
     // Test 2: driveTowards - large angle error triggers in-place turn command

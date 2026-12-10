@@ -135,6 +135,13 @@
 #define PWM_BASE             170
 #define PWM_SLOW             120
 #define PWM_TURN             140
+// In-place turns slow down near the target heading: below SUDUT_PERLAMBATAN_DEG of error
+// the turn PWM falls linearly from PWM_TURN to PWM_TURN_MIN at the tolerance edge, so the
+// robot reaches the target slowly and barely coasts after the motors stop (U2 measured
+// 12 deg of coast at a constant PWM 140 on 3S). Raise PWM_TURN_MIN if the robot stalls
+// short of the target; it is a 2S-equivalent value like the other PWM constants.
+#define PWM_TURN_MIN         120
+#define SUDUT_PERLAMBATAN_DEG 40.0f
 #define KP_HEADING           3.0f
 
 // Trimming / balancing kecepatan motor kiri dan kanan jika terdapat deviasi mekanik
@@ -152,7 +159,7 @@
 #define JARAK_DECEL_CM       30.0f
 #define TOL_WP_CM            5.0f
 #define TOL_AKHIR_CM         2.0f
-#define TOL_ORIENTASI_DEG     8.0f
+#define TOL_ORIENTASI_DEG     4.0f
 #define AMBANG_BELOK_DEG     25.0f
 
 // ==========================================
