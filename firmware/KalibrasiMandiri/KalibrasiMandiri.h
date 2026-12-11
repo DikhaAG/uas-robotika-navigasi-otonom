@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Untethered calibration runner shared by the Kalibrasi_U1/U2/U3 sketches.
+// Untethered calibration runner shared by the Kalibrasi_U1/U2/U3/U4 sketches.
 //
 // Each sketch runs one calibration step with no USB cable dragging on the robot:
 // switch the robot on (2 beeps = ready, LED blinks fast), touch the D12 jumper to

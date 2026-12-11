@@ -93,8 +93,8 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   │   ├── TripRecorder.h / .cpp       # Simpan jarak dorong tangan ke EEPROM (kalibrasi diameter tanpa USB)
 │   │   ├── EncoderGlitchFilter.h       # Filter derau PWM motor pada pulsa encoder (level harus bertahan ≥1 ms)
 │   │   └── FloatText.h                 # Format/parse float tanpa "%f" (printf AVR Arduino tak mendukung float)
-│   ├── KalibrasiMandiri/               # Runner bersama sketch Kalibrasi_U1/U2/U3 (D12 = mulai, log hasil di EEPROM)
-│   ├── Kalibrasi_U1/ … Kalibrasi_U3/   # Sketch kalibrasi tanpa kabel USB, satu per uji (siapkan dengan `make kalibrasi`)
+│   ├── KalibrasiMandiri/               # Runner bersama sketch Kalibrasi_U1–U4 (D12 = mulai, log hasil di EEPROM)
+│   ├── Kalibrasi_U1/ … Kalibrasi_U4/   # Sketch kalibrasi tanpa kabel USB, satu per uji (siapkan dengan `make kalibrasi`)
 │   ├── Uji_Encoder/                    # Sketch uji mandiri U1 (encoder & diameter roda)
 │   └── Uji_MPU6050/                    # Sketch uji mandiri U2 (gyroscope & rotasi 90°)
 ├── tools/
@@ -445,16 +445,17 @@ Seluruh wizard (U0–U4), Serial Monitor, pemilihan ruangan, dan telemetri dapat
 
 > **Satu port, satu program.** Serial Monitor Arduino IDE, `serial_console.py`, dan wizard tidak bisa memakai port yang sama bersamaan; konsol dan wizard mengunci port secara eksklusif dan menampilkan cara membebaskannya bila port sedang dipakai. Hindari `python3 -m serial.tools.miniterm` bawaan pyserial: ketikan tidak ditampilkan, `Ctrl+C` ikut terkirim ke robot, dan tombol keluarnya (`Ctrl+]`) sering tidak berfungsi di keyboard Mac sehingga program tampak *freeze* sambil tetap memegang port.
 
-#### Opsi: Kalibrasi U1–U3 Tanpa Kabel (Sketch `Kalibrasi_U1`/`U2`/`U3`)
-Kabel USB yang menjuntai menahan robot saat maju (U1), berputar (U2), atau melaju jauh (U3), dan HC-05 tidak selalu bisa diandalkan. Untuk itu tersedia **satu sketch terpisah per uji**. Firmware lomba `RobotNavigasiOtonom` tidak berubah sama sekali; sketch ini memakai modul yang sama (motor, trim/inversi & diameter dari EEPROM, gyro, perlambatan putar), sehingga hasilnya mewakili robot saat lomba.
+#### Opsi: Kalibrasi U1–U4 Tanpa Kabel (Sketch `Kalibrasi_U1`/`U2`/`U3`/`U4`)
+Kabel USB yang menjuntai menahan robot saat maju (U1), berputar (U2), atau melaju jauh (U3), dan HC-05 tidak selalu bisa diandalkan. Untuk itu tersedia **satu sketch terpisah per uji** (U4 ikut disediakan agar alurnya seragam: robot diam, setiap sentuhan D12 membaca sonar sekali). Firmware lomba `RobotNavigasiOtonom` tidak berubah sama sekali; sketch ini memakai modul yang sama (motor, trim/inversi & diameter dari EEPROM, gyro, perlambatan putar), sehingga hasilnya mewakili robot saat lomba.
 
 | Sketch | Gerakan setiap D12 disentuh | Yang diukur | Panduan |
 |---|---|---|---|
 | `firmware/Kalibrasi_U1/` | Maju lurus 100 cm (menurut encoder) | Jarak nyata dari selotip awal ke as roda | [D. U1](#d-u1-diameter-roda--keseimbangan-motor-robot-di-lantai-maju-100-cm) |
 | `firmware/Kalibrasi_U2/` | Berputar di tempat 90° ke kiri | Sudut nyata terhadap garis siku-siku | [E. U2](#e-u2-putar-di-tempat-90-uji-gyro) |
 | `firmware/Kalibrasi_U3/` | Lurus 150 cm berpandu gyro | Simpangan as roda dari garis acuan | [F. U3](#f-u3-jalan-lurus-150-cm-berpandu-gyro) |
+| `firmware/Kalibrasi_U4/` | Robot diam, sonar dibaca sekali | Jarak kotak dari muka HC-SR04 (10, 20, 40 cm) | [G. U4](#g-u4-akurasi-sonar) |
 
-1. **Siapkan sekali** (setiap habis `git pull` atau mengubah firmware): jalankan `make kalibrasi` dari folder proyek. Arduino IDE tidak bisa membaca file di luar folder sketch, jadi perintah ini menyalin modul firmware utama ke ketiga folder sketch (salinan tidak masuk git). Lupa langkah ini = compile berhenti dengan pesan `Jalankan 'make kalibrasi'`.
+1. **Siapkan sekali** (setiap habis `git pull` atau mengubah firmware): jalankan `make kalibrasi` dari folder proyek. Arduino IDE tidak bisa membaca file di luar folder sketch, jadi perintah ini menyalin modul firmware utama ke keempat folder sketch (salinan tidak masuk git). Lupa langkah ini = compile berhenti dengan pesan `Jalankan 'make kalibrasi'`.
 2. **Upload** sketch yang diinginkan lewat USB (`TXD` HC-05 dilepas dari `D0`), lalu **cabut USB**.
 3. **Sakelar ON** → bip 2×, LED berkedip **cepat** = siap.
 4. **Sentuhkan jumper `D12` ke `GND`, lepas, jauhkan tangan.** Urutannya: jeda 1 detik (LED mati) → **LED menyala 2 detik: jangan sentuh robot** (bias gyro diukur) → robot bergerak → **bip panjang** = selesai, LED kembali berkedip cepat. Sentuh D12 lagi untuk mengulang; catat hasil fisik setiap run berurutan.
@@ -466,7 +467,7 @@ Kabel USB yang menjuntai menahan robot saat maju (U1), berputar (U2), atau melaj
    !SOLO:2:U2:DONE:87.02:89.15:148.7:0
    !SOLO:END:2
    ```
-   Format setiap baris sama dengan balasan `!STEP:…` ([§A](#a-membaca-balasan-robot)). Log menyimpan **8 run terakhir** dan dipakai bersama ketiga sketch; kirim `!SOLO:CLEAR` untuk mengosongkannya. Perintah `!CALIB:READ`/`!CALIB:WRITE` juga berfungsi di sketch ini, jadi trim/diameter bisa dikoreksi tanpa upload ulang.
+   Format setiap baris sama dengan balasan `!STEP:…` ([§A](#a-membaca-balasan-robot)). Log menyimpan **8 run terakhir** dan dipakai bersama keempat sketch; kirim `!SOLO:CLEAR` untuk mengosongkannya. Perintah `!CALIB:READ`/`!CALIB:WRITE` juga berfungsi di sketch ini, jadi trim/diameter bisa dikoreksi tanpa upload ulang.
 6. **Selesai kalibrasi:** upload kembali `firmware/RobotNavigasiOtonom/` untuk lomba (parameter EEPROM tetap tersimpan).
 7. **Pastikan kalibrasi sejalan dengan firmware lomba:** baris `KODE KONFIGURASI: …` yang dicetak sketch kalibrasi saat menyala harus **sama** dengan yang dicetak firmware lomba (atau balasan `!VER`), dan `!CALIB:READ` di firmware lomba harus menampilkan nilai hasil U1. Sketch hanya pembungkus: setiap uji dijalankan oleh `CalibrationService::executeCommand("!STEP:…")` milik firmware lomba, dengan berkas modul yang disalin byte demi byte oleh `make kalibrasi`, dan profil kalibrasi dibaca dari EEPROM yang sama (alamat 0; log `!SOLO` di alamat 128 tidak menyentuhnya). Kode berbeda berarti salah satu dibangun dari `Config.h` lain: jalankan `make kalibrasi`, upload ulang keduanya, lalu bandingkan lagi.
 

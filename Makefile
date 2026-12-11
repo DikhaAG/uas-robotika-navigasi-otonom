@@ -83,7 +83,7 @@ tests/test_kalibrasi_mandiri: tests/test_kalibrasi_mandiri.cpp $(SRCS) firmware/
 # Arduino cannot include files from outside a sketch folder, so copy the main firmware
 # modules and the shared runner next to each untethered calibration sketch, and the two
 # headers the manual Uji_* sketches use next to them (all copies gitignored).
-KALIBRASI_SKETCHES = firmware/Kalibrasi_U1 firmware/Kalibrasi_U2 firmware/Kalibrasi_U3
+KALIBRASI_SKETCHES = firmware/Kalibrasi_U1 firmware/Kalibrasi_U2 firmware/Kalibrasi_U3 firmware/Kalibrasi_U4
 UJI_SKETCHES = firmware/Uji_Encoder firmware/Uji_MPU6050
 kalibrasi:
 	@for d in $(KALIBRASI_SKETCHES); do \

@@ -92,6 +92,20 @@ int main() {
         std::cout << "  ✓ Test 3: Jumper left on D12 at power-on is ignored until lifted; U1 sketch runs U1." << std::endl;
     }
 
+    // Test 3b: the U4 sketch reads the sonar on each tap and logs the distance
+    {
+        powerOn("U4", "!STEP:U4");
+        runTicks(1000);
+        UltrasonicSonar::setMockDistance(20.15f);
+        tapStart();
+        runTicks(KM_HANDS_OFF_MS + KM_BIAS_MS + 400);
+        assert(KalibrasiMandiri::getRunCount() == 1);
+        char text[KM_SLOT_SIZE];
+        assert(KalibrasiMandiri::readEntry(1, text, sizeof(text)));
+        assert(strcmp(text, "U4:DONE:20.15") == 0);
+        std::cout << "  ✓ Test 3b: U4 sketch logs the sonar distance '" << text << "'." << std::endl;
+    }
+
     // Test 4: the log survives a power cycle and is printed at start-up, oldest first
     {
         powerOn("U3", "!STEP:U3");
