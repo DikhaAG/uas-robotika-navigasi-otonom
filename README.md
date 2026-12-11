@@ -91,6 +91,7 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   │   ├── CalibrationService.h / .cpp # Layanan diagnostik U0 & kalibrasi U1-U4 di firmware
 │   │   ├── AsciiProtocolDecoder.h/.cpp # Parser perintah serial ASCII ('!...') & ruang ('1'-'4')
 │   │   ├── TripRecorder.h / .cpp       # Simpan jarak dorong tangan ke EEPROM (kalibrasi diameter tanpa USB)
+│   │   ├── FlightRecorder.h / .cpp     # Kotak hitam: jejak run navigasi terakhir di EEPROM (!LOG:READ)
 │   │   ├── EncoderGlitchFilter.h       # Filter derau PWM motor pada pulsa encoder (level harus bertahan ≥1 ms)
 │   │   └── FloatText.h                 # Format/parse float tanpa "%f" (printf AVR Arduino tak mendukung float)
 │   ├── KalibrasiMandiri/               # Runner bersama sketch Kalibrasi_U1–U4 (D12 = mulai, log hasil di EEPROM)
@@ -109,7 +110,7 @@ Robot bergerak secara otonom menggunakan sistem penggerak *differential drive* (
 │   ├── check_docs_consistency.py       # Pemeriksa konsistensi README.md & docs/ terhadap kode
 │   └── blender/                        # Pembangun model 3D robot + 41 kabel (netlist, layout, rute, Blender)
 ├── assets/3d/                          # Manifest model 3D (sources.json), koordinat pin (anchors.json), SOURCES.md
-├── tests/                              # Unit test C++ (10 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
+├── tests/                              # Unit test C++ (11 suite) & Python (test_auto_calibrate.py, test_blender_*.py)
 └── docs/
     ├── hardware/                       # pinout.md, power-budget.md, wiring-schematic.md & renders/ (gambar model 3D)
     ├── calibration/                    # protocols-u1-u4.md
@@ -238,7 +239,7 @@ make check
 
 Perintah `make check` otomatis menjalankan 3 tahap:
 1. **`make lint`**: Memeriksa tidak ada `delay()` yang memblokir di algoritma firmware, validasi sintaks Python, dan pengecekan standar tipe Python.
-2. **`make test`**: Mengompilasi dan menjalankan seluruh **10 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
+2. **`make test`**: Mengompilasi dan menjalankan seluruh **11 suite unit test C++** (`tests/test_*`) serta **73 unit test Python** (`tests/test_auto_calibrate.py`), ditambah tes model 3D (`tests/test_blender_*.py`: netlist 41 kabel dicocokkan dengan `Config.h` & `wiring-schematic.md`, tata letak sasis, rute kabel, dan manifest model). Semuanya berjalan **tanpa Blender dan tanpa internet**.
 3. **`make run_simulation`**: Mengompilasi simulator native C++ (`tools/sim_navigation`), menjalankan skenario navigasi standar, dan merender `tools/trajectory_plot.svg`.
 
 Jika di akhir terminal muncul pesan:
@@ -642,6 +643,24 @@ Setelah kalibrasi selesai, cabut kabel USB (robot siap berjalan otonom dengan ba
    - **Saat Tiba (`STATE_TIBA`):** Motor berhenti, **LED menyala solid**, dan **Buzzer berbunyi 3x beep** singkat.
    - **Jika Terjadi Kendala (`STATE_GAGAL`):** Motor berhenti seketika, **LED berkedip cepat** (100 ms on/off), dan **Buzzer berbunyi kontinu selama 2 detik**.
 
+#### Kotak Hitam: Membaca Jejak Run Tanpa Kabel (`!LOG:READ`)
+Firmware lomba merekam setiap run ke EEPROM, sehingga run tanpa kabel maupun HP tetap bisa didiagnosis:
+1. Jalankan robot seperti biasa (pilih ruangan, START). Setiap START menghapus rekaman lama dan mulai merekam run baru.
+2. Setelah robot **TIBA**/**GAGAL**, atau setelah Anda mematikannya karena perilakunya aneh, colok USB, buka Serial Monitor (9600 baud) dan kirim `!LOG:READ`. Contoh:
+   ```
+   t_ms,state,x,y,theta,jarak,iWp,irL,irR,failsafe
+   0,KALIBRASI,0.0,0.0,0.0,400,0,0,0,0
+   2000,ORIENTASI,0.0,0.0,0.0,400,0,0,0,0
+   2020,MAJU,0.1,0.0,0.0,400,0,0,0,0
+   2520,MAJU,9.8,0.1,0.4,388,0,0,0,0
+   ...
+   !LOG:END:50:0
+   ```
+   Kolom: waktu sejak START (ms), state, pose odometri (cm, derajat), jarak sonar (cm, maks 255), indeks waypoint, IR kiri/kanan (1 = melihat dinding), dan kode failsafe pada baris `GAGAL` (`1` waktu habis, `2` macet, `3` keluar koridor, `4` terjebak). Yang tersimpan adalah **50 catatan terakhir** (±25 detik terakhir saat melaju tanpa banyak perpindahan state); angka kedua di `!LOG:END` adalah jumlah catatan yang terbuang karena terlalu rapat.
+3. Salin baris CSV (mulai dari `t_ms,...`) ke file, misalnya `run1.csv`, lalu plot: `python3 tools/plot_trajectory.py run1.csv -o run1.svg`.
+
+> Mematikan robot tidak menghapus rekaman. Membuka Serial Monitor (yang me-reset Arduino) juga tidak; hanya START berikutnya atau `!LOG:CLEAR` yang menghapusnya. Penulisan ke EEPROM dicicil 2 byte per siklus 20 ms supaya kendali robot tidak tersendat.
+
 #### Merekam & Memvisualisasikan Telemetri Robot Fisik
 Selama robot bergerak di state aktif (`KALIBRASI` s.d. `MUNDUR`), firmware mengirimkan data telemetri ke port Serial setiap `200 ms` dalam format CSV. Saat `IDLE` tidak ada telemetri (Serial Monitor tetap bersih untuk perintah `!...`), dan saat `TIBA`/`GAGAL` dikirim tepat satu baris pose akhir:
 ```text
@@ -710,6 +729,8 @@ Saat firmware utama `RobotNavigasiOtonom` berada di `STATE_IDLE`, komunikasi ser
 | `!CALIB:WRITE:<diam>:<tL>:<tR>:<bias>:<invL>:<invR>:<gyroSign>` | `!OK` / `!ERR:INVALID` | Menyimpan parameter kalibrasi baru ke EEPROM (`gyroSign` harus `1`/`-1`; format lama 6 field tetap diterima dan mempertahankan `gyroSign` tersimpan) |
 | `!CALIB:RESET` | `!RESET:OK` | Menghapus EEPROM & kembali ke nilai default `Config.h` |
 | `!VER` | `!VER:<kode>` | Kode konfigurasi 4 digit heksa (CRC-16 semua konstanta gerak & sensor di `Config.h`). Firmware lomba dan sketch `Kalibrasi_U*` juga mencetaknya saat menyala (`KODE KONFIGURASI: …`); kode sama = pengaturan gerak sama |
+| `!LOG:READ` | Baris CSV `t_ms,state,x,y,theta,jarak,iWp,irL,irR,failsafe`, lalu `!LOG:END:<jumlah>:<terbuang>` | Isi **kotak hitam**: jejak run navigasi terakhir (setiap perpindahan state + sampel tiap 0,5 detik, 50 catatan terakhir) yang tersimpan di EEPROM; dibaca setelah run tanpa kabel |
+| `!LOG:CLEAR` | `!OK` | Mengosongkan kotak hitam (START juga selalu memulai rekaman baru) |
 | `!TRIP:READ` | `!TRIP:<pL>:<pR>` / `!TRIP:NONE` | Pulsa trip terakhir yang tersimpan di EEPROM (robot didorong tangan tanpa USB, disimpan otomatis setelah roda diam 1 detik bila ≥20 pulsa; trip baru dimulai saat Arduino menyala/reset) |
 
 ---

@@ -61,6 +61,9 @@ private:
     static float reverseStartDistCm;
 
     static void transitionTo(NavState newState);
+    // Queue one black-box record of the current state, pose and sensors (FlightRecorder)
+    static void recordBlackBox(uint32_t now);
+    static uint32_t lastBlackBoxMs;
     static bool checkFailsafes(const Pose& pose);
     static void streamTelemetry(const Pose& pose);
     static void handleArrivalSignaling();

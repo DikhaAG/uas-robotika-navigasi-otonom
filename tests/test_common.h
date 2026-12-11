@@ -15,6 +15,7 @@
 #include "../firmware/RobotNavigasiOtonom/CalibrationProfile.h"
 #include "../firmware/RobotNavigasiOtonom/AsciiProtocolDecoder.h"
 #include "../firmware/RobotNavigasiOtonom/CalibrationService.h"
+#include "../firmware/RobotNavigasiOtonom/FlightRecorder.h"
 
 // Canonical test fixture: cleans all global mock state before each test case
 inline void resetAllMocks() {
@@ -29,6 +30,7 @@ inline void resetAllMocks() {
     AsciiProtocolDecoder::init();
     CalibrationService::init();
     NavigationFSM::init();
+    FlightRecorder::init();
 }
 
 #endif // TEST_COMMON_H

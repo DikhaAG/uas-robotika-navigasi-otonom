@@ -6,6 +6,7 @@
 #include "CalibrationService.h"
 #include "FloatText.h"
 #include "TripRecorder.h"
+#include "FlightRecorder.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -16,6 +17,7 @@ FailsafeReason NavigationFSM::lastFailsafe = FAILSAFE_NONE;
 uint32_t NavigationFSM::navStartTimeMs = 0;
 uint32_t NavigationFSM::stateEnterTimeMs = 0;
 uint32_t NavigationFSM::lastTelemetryTimeMs = 0;
+uint32_t NavigationFSM::lastBlackBoxMs = 0;
 
 uint32_t NavigationFSM::lastMotionTimestampMs = 0;
 float NavigationFSM::lastMotionDistanceCm = 0.0f;
@@ -46,6 +48,17 @@ void NavigationFSM::transitionTo(NavState newState) {
     char buf[40];
     snprintf(buf, sizeof(buf), "# STATE -> %s\r\n", getStateName(newState));
     Hal::serialPrint(buf);
+
+    // Black box: every state change is recorded (GAGAL carries lastFailsafe)
+    recordBlackBox(stateEnterTimeMs);
+}
+
+void NavigationFSM::recordBlackBox(uint32_t now) {
+    lastBlackBoxMs = now;
+    FlightRecorder::record(now, (uint8_t)currentState, Odometry::getPose(),
+                           UltrasonicSonar::getDistance(),
+                           WallDetector::isWallLeft(), WallDetector::isWallRight(),
+                           WaypointQueue::getCurrentIndex(), (uint8_t)lastFailsafe);
 }
 
 void NavigationFSM::init() {
@@ -86,6 +99,7 @@ uint8_t NavigationFSM::getTargetRoom() {
 void NavigationFSM::triggerStart() {
     if (currentState == STATE_IDLE) {
         WaypointQueue::loadRoom(targetRoom);
+        FlightRecorder::startRun(Hal::millis());  // black box keeps only the latest run
         transitionTo(STATE_KALIBRASI);
     }
 }
@@ -232,6 +246,14 @@ void NavigationFSM::update() {
     uint32_t now = Hal::millis();
     UltrasonicSonar::update();
     Pose pose = Odometry::getPose();
+
+    // Black box: write a few queued bytes to EEPROM every tick, and sample the robot
+    // periodically while navigating (before the failsafe check, which may return early)
+    FlightRecorder::update();
+    if (currentState != STATE_IDLE && currentState != STATE_TIBA && currentState != STATE_GAGAL &&
+        now - lastBlackBoxMs >= FR_SAMPLE_MS) {
+        recordBlackBox(now);
+    }
 
     // Check safety watchdogs
     if (checkFailsafes(pose)) {

@@ -12,7 +12,7 @@ void Hal::init() {
     ledcAttach(PIN_ENA, 1000, 8); // 1 kHz, 8-bit resolution
     ledcAttach(PIN_ENB, 1000, 8);
     // ESP32 Flash EEPROM partition emulation initialization
-    EEPROM.begin(512);
+    EEPROM.begin(1024);  // CalibrationProfile, trip, !SOLO log and black box end at 1014
 #endif
 }
 
@@ -143,7 +143,7 @@ static bool mock_interrupts_enabled = true;
 static char mock_serial_rx[512] = {0};
 static size_t mock_serial_rx_head = 0;
 static size_t mock_serial_rx_tail = 0;
-static char mock_serial_tx[1024] = {0};
+static char mock_serial_tx[4096] = {0};  // room for a full !LOG:READ dump
 static size_t mock_serial_tx_len = 0;
 
 void Hal::init() {

@@ -13,7 +13,8 @@ SRCS = firmware/RobotNavigasiOtonom/Hal.cpp \
        firmware/RobotNavigasiOtonom/CalibrationProfile.cpp \
        firmware/RobotNavigasiOtonom/AsciiProtocolDecoder.cpp \
        firmware/RobotNavigasiOtonom/CalibrationService.cpp \
-       firmware/RobotNavigasiOtonom/TripRecorder.cpp
+       firmware/RobotNavigasiOtonom/TripRecorder.cpp \
+       firmware/RobotNavigasiOtonom/FlightRecorder.cpp
 
 TESTS = tests/test_motors \
         tests/test_sensors_peripherals \
@@ -24,7 +25,8 @@ TESTS = tests/test_motors \
         tests/test_fsm \
         tests/test_calibration_profile \
         tests/test_calibration_protocol \
-        tests/test_kalibrasi_mandiri
+        tests/test_kalibrasi_mandiri \
+        tests/test_flight_recorder
 
 SIM_BIN = tools/sim_navigation
 
@@ -75,6 +77,9 @@ tests/test_calibration_profile: tests/test_calibration_profile.cpp $(SRCS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 tests/test_calibration_protocol: tests/test_calibration_protocol.cpp $(SRCS)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+tests/test_flight_recorder: tests/test_flight_recorder.cpp $(SRCS)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 tests/test_kalibrasi_mandiri: tests/test_kalibrasi_mandiri.cpp $(SRCS) firmware/KalibrasiMandiri/KalibrasiMandiri.cpp

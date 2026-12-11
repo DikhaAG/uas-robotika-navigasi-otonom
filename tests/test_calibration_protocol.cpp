@@ -123,6 +123,24 @@ int main() {
     assert(strcmp(response, "!OK") == 0);
     assert(Hal::getMockBuzzerStartCount() - beepStarts == 1);
     assert(!Hal::isMockBuzzerOn());
+    // Parser edge cases: negative PWM is a reverse spin; anything malformed is refused untouched
+    handled = CalibrationService::executeCommand("!DIAG:MOTOR:-140:140:100", response, sizeof(response));
+    assert(handled);
+    assert(strncmp(response, "!PULSES:", 8) == 0);
+    const char* badMotor[] = {"!DIAG:MOTOR:150:150", "!DIAG:MOTOR:150::200", "!DIAG:MOTOR:a:150:200",
+                              "!DIAG:MOTOR:150:150:x", "!DIAG:MOTOR:"};
+    for (size_t i = 0; i < sizeof(badMotor) / sizeof(badMotor[0]); ++i) {
+        handled = CalibrationService::executeCommand(badMotor[i], response, sizeof(response));
+        assert(handled);
+        assert(strcmp(response, "!ERR:PARAM") == 0);
+        assert(Hal::getPwm(PIN_ENA) == 0 && Hal::getPwm(PIN_ENB) == 0);
+    }
+    // !DIAG:BEEP without a valid duration falls back to 200 ms
+    uint32_t beepStart = Hal::millis();
+    handled = CalibrationService::executeCommand("!DIAG:BEEP:xyz", response, sizeof(response));
+    assert(handled && strcmp(response, "!OK") == 0);
+    assert(Hal::millis() - beepStart == 200);
+
     std::cout << "  ✓ Test 3: Diagnostic Queries (!DIAG:ALL, !DIAG:MOTOR, !DIAG:BEEP) passed." << std::endl;
 
     // ----------------------------------------------------

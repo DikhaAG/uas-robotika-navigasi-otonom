@@ -13,6 +13,7 @@
 #include "CalibrationService.h"
 #include "NavigationFSM.h"
 #include "TripRecorder.h"
+#include "FlightRecorder.h"
 
 static uint32_t lastLoopMs = 0;
 
@@ -26,6 +27,7 @@ void setup() {
     WallDetector::init();
     Odometry::init();
     TripRecorder::init();
+    FlightRecorder::init();  // black box: keeps the last run until the next START (!LOG:READ)
     WaypointQueue::init();
     AsciiProtocolDecoder::init();
     CalibrationService::init();

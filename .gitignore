@@ -21,6 +21,7 @@ tests/test_fsm
 tests/test_calibration_profile
 tests/test_calibration_protocol
 tests/test_kalibrasi_mandiri
+tests/test_flight_recorder
 tools/sim_navigation
 
 # Main firmware modules copied next to the calibration sketches by `make kalibrasi`

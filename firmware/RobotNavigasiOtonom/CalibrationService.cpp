@@ -4,7 +4,9 @@
 #include "WallDetector.h"
 #include "FloatText.h"
 #include "TripRecorder.h"
+#include "FlightRecorder.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
@@ -30,6 +32,8 @@ CalibrationProfile& CalibrationService::getActiveProfile() {
 #ifndef ARDUINO
   #define PROGMEM
   #define memcpy_P memcpy
+  #define PSTR(s) (s)
+  #define strcmp_P strcmp
 #endif
 static const float CONFIG_FLOATS[] PROGMEM = {
     (float)DIAMETER_RODA_MM,
@@ -190,10 +194,35 @@ bool CalibrationService::handleDiagAll(char* response, size_t responseSize) {
     return true;
 }
 
+// Parses one integer at *cursor (optional sign, at least one digit) and advances past it.
+// strtol instead of sscanf: sscanf would link avr-libc's whole vfscanf (~1.2 KB of flash).
+static bool parseLongField(const char*& cursor, long& value) {
+    char* end = NULL;
+    value = strtol(cursor, &end, 10);
+    if (end == cursor) {
+        return false;
+    }
+    cursor = end;
+    return true;
+}
+
+// "<pwmL>:<pwmR>:<duration_ms>"
+static bool parseDiagMotorArgs(const char* args, int& pwmL, int& pwmR, unsigned long& duration) {
+    long l = 0, r = 0, d = 0;
+    const char* c = args;
+    if (!parseLongField(c, l) || *c++ != ':') return false;
+    if (!parseLongField(c, r) || *c++ != ':') return false;
+    if (!parseLongField(c, d) || d < 0) return false;
+    pwmL = (int)l;
+    pwmR = (int)r;
+    duration = (unsigned long)d;
+    return true;
+}
+
 bool CalibrationService::handleDiagMotor(const char* args, char* response, size_t responseSize) {
     int pwmL = 0, pwmR = 0;
     unsigned long duration = 0;
-    if (sscanf(args, "%d:%d:%lu", &pwmL, &pwmR, &duration) == 3) {
+    if (parseDiagMotorArgs(args, pwmL, pwmR, duration)) {
         Odometry::resetPulses();
         Motors::setMotor(pwmL, pwmR);
 
@@ -231,7 +260,11 @@ bool CalibrationService::handleDiagMotor(const char* args, char* response, size_
 bool CalibrationService::handleDiagBeep(const char* args, char* response, size_t responseSize) {
     unsigned long dur = 200;
     if (args != NULL && args[0] == ':') {
-        sscanf(args + 1, "%lu", &dur);
+        const char* c = args + 1;
+        long parsed = 0;
+        if (parseLongField(c, parsed) && parsed >= 0) {
+            dur = (unsigned long)parsed;
+        }
     }
     Hal::setBuzzer(true);
     Hal::digitalWrite(PIN_LED, HIGH);
@@ -591,6 +624,15 @@ bool CalibrationService::executeCommand(const char* cmd, char* response, size_t 
     }
     if (strcmp(cmd, "!VER") == 0) {
         snprintf(response, responseSize, "!VER:%04X", (unsigned)getConfigFingerprint());
+        return true;
+    }
+    if (strcmp_P(cmd, PSTR("!LOG:READ")) == 0) {
+        FlightRecorder::printLog(response, responseSize);
+        return true;
+    }
+    if (strcmp_P(cmd, PSTR("!LOG:CLEAR")) == 0) {
+        FlightRecorder::startRun(Hal::millis());
+        snprintf(response, responseSize, "!OK");
         return true;
     }
     if (strcmp(cmd, "!TRIP:READ") == 0) {
